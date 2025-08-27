@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import useAttendanceStore from '@/stores/attendanceStore';
 import { readExcelFile, validateStudentData } from '@/utils/fileUtils';
 import { toast } from 'react-hot-toast';
@@ -7,8 +8,10 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 
 const CreateSheet = () => {
+  const navigate = useNavigate();
   const [file, setFile] = useState(null);
   const [sheetName, setSheetName] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
   const createAttendanceSheet = useAttendanceStore((state) => state.createAttendanceSheet);
 
   const handleFileChange = (e) => {
@@ -22,17 +25,24 @@ const CreateSheet = () => {
     }
 
     try {
+      setIsCreating(true);
       const students = await readExcelFile(file);
+      try { console.log('[CreateSheet] students parsed from Excel:', JSON.stringify(students, null, 2)) } catch {}
       const errors = validateStudentData(students);
       if (errors.length) {
         errors.forEach((error) => toast.error(error));
+        setIsCreating(false);
         return;
       }
 
-      createAttendanceSheet(sheetName, students);
+      await createAttendanceSheet(sheetName, students);
       toast.success('Attendance sheet created successfully!');
+      navigate(`/sheet/${encodeURIComponent(sheetName)}`);
     } catch (error) {
-      toast.error(`Failed to create attendance sheet: ${error.message}`);
+      const message = error?.message?.includes('409') ? 'A sheet with this name already exists.' : error.message;
+      toast.error(`Failed to create attendance sheet: ${message}`);
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -50,8 +60,8 @@ const CreateSheet = () => {
             onChange={(e) => setSheetName(e.target.value)}
           />
           <Input type="file" accept=".xlsx, .xls" onChange={handleFileChange} />
-          <Button onClick={handleCreateSheet} className="w-full">
-            Create Sheet
+          <Button onClick={handleCreateSheet} className="w-full" disabled={isCreating}>
+            {isCreating ? 'Creating...' : 'Create Sheet'}
           </Button>
         </div>
       </CardContent>

@@ -40,10 +40,10 @@ const AttendanceSheet = () => {
   const [viewMode, setViewMode] = useState('day') // 'day', 'week', 'month'
 
   useEffect(() => {
-    if (attendanceSheets[decodedSheetName]) {
-      setCurrentSheet(decodedSheetName)
-    }
-  }, [decodedSheetName, attendanceSheets, setCurrentSheet])
+    // Hydrate current sheet once when the route param changes.
+    // Avoid depending on attendanceSheets to prevent infinite loops.
+    setCurrentSheet(decodedSheetName)
+  }, [decodedSheetName])
 
   useEffect(() => {
     // Animate student rows on mount
@@ -74,14 +74,11 @@ const AttendanceSheet = () => {
       const csvData = await readCSVFile(csvFile)
       console.log(`CSV processed, ${csvData.length} records found`)
       
-      // Process the attendance for the selected date
-      processCSVAttendance(selectedDate, csvData)
+      // Process the attendance for the selected date and wait for state to update
+      const result = await processCSVAttendance(selectedDate, csvData)
       
-      // Force a re-render by updating the current sheet
-      setCurrentSheet(decodedSheetName)
-      
-      // Count how many students are now marked present for this date
-      const presentCount = Object.values(attendanceData[selectedDate]?.data || {}).filter(status => status === 1).length
+      // Immediate feedback using returned counts; UI is already updated via state
+      const presentCount = result?.presentCount ?? 0
       
       toast.success(`Attendance updated for ${selectedDate}! ${presentCount} students marked present.`)
       setCsvFile(null)
@@ -156,7 +153,7 @@ const AttendanceSheet = () => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{decodedSheetName}</h1>
+<h1 className="text-3xl font-bold tracking-tight text-primary">{decodedSheetName}</h1>
           <p className="text-muted-foreground">
             Manage attendance for {students.length} students
           </p>
@@ -226,24 +223,24 @@ const AttendanceSheet = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium flex items-center">
-              <UserCheck className="h-4 w-4 mr-2 text-green-600" />
+              <UserCheck className="h-4 w-4 mr-2 brand-text-present" />
               Present
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">{stats.present}</div>
+            <div className="text-2xl font-bold brand-text-present">{stats.present}</div>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium flex items-center">
-              <UserX className="h-4 w-4 mr-2 text-red-600" />
+<UserX className="h-4 w-4 mr-2 text-red-600" />
               Absent
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-red-600">{stats.absent}</div>
+<div className="text-2xl font-bold text-red-600">{stats.absent}</div>
           </CardContent>
         </Card>
       </div>
@@ -315,11 +312,11 @@ const AttendanceSheet = () => {
                             <div
                               className={`w-8 h-8 rounded-full mx-auto flex items-center justify-center text-xs font-medium cursor-pointer ${
                                 isSpecial
-                                  ? 'special-day text-pink-700'
+                                  ? 'special-day brand-text-absent'
                                   : status === 1
-                                  ? 'attendance-present text-green-700'
-                                  : status === 0
-                                  ? 'attendance-absent text-red-700'
+                                  ? 'brand-pill-present'
+: status === 0 ?
+'attendance-absent text-red-700'
                                   : 'bg-gray-100 text-gray-400'
                               }`}
                               onClick={() => {
@@ -381,11 +378,11 @@ const AttendanceSheet = () => {
                             <div
                               className={`w-6 h-6 rounded-full mx-auto flex items-center justify-center text-xs font-medium cursor-pointer ${
                                 isSpecial
-                                  ? 'special-day text-pink-700'
+                                  ? 'special-day brand-text-absent'
                                   : status === 1
-                                  ? 'attendance-present text-green-700'
-                                  : status === 0
-                                  ? 'attendance-absent text-red-700'
+                                  ? 'brand-pill-present'
+: status === 0 ?
+'attendance-absent text-red-700'
                                   : 'bg-gray-100 text-gray-400'
                               }`}
                               onClick={() => {
@@ -419,7 +416,7 @@ const AttendanceSheet = () => {
               <Users className="h-5 w-5 mr-2" />
               Students - {format(new Date(selectedDate), 'EEEE, MMMM dd, yyyy')}
               {isSpecialDay && (
-                <span className="ml-2 px-2 py-1 text-xs bg-pink-100 text-pink-700 rounded-full">
+                <span className="ml-2 px-2 py-1 text-xs special-badge rounded-full">
                   {dayData.specialType === 'holiday' ? 'Holiday' : 'No Class'}
                 </span>
               )}
@@ -436,9 +433,9 @@ const AttendanceSheet = () => {
                     className={`student-row flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
                       isSpecialDay
                         ? 'special-day'
-                        : status === 1
-                        ? 'attendance-present border-green-200'
-                        : 'attendance-absent border-red-200'
+: status === 1
+? 'attendance-present border-green-200'
+: 'attendance-absent border-red-200'
                     } ${!isSpecialDay ? 'hover:shadow-md' : ''}`}
                     onClick={() => !isSpecialDay && toggleAttendance(student.id)}
                   >
@@ -447,9 +444,9 @@ const AttendanceSheet = () => {
                         className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold ${
                           isSpecialDay
                             ? 'bg-pink-400'
-                            : status === 1
-                            ? 'bg-green-500'
-                            : 'bg-red-500'
+: status === 1
+? 'brand-circle-present'
+: 'bg-red-500'
                         }`}
                       >
                         {isSpecialDay ? (
@@ -475,10 +472,10 @@ const AttendanceSheet = () => {
                       <div
                         className={`px-3 py-1 rounded-full text-sm font-medium ${
                           isSpecialDay
-                            ? 'bg-pink-100 text-pink-700'
-                            : status === 1
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-red-100 text-red-700'
+                            ? 'special-badge'
+: status === 1
+? 'brand-badge-present'
+: 'bg-red-100 text-red-700'
                         }`}
                       >
                         {isSpecialDay

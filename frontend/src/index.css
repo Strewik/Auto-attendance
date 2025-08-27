@@ -13,17 +13,20 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
 
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
+    /* Brand palette */
+    /* #653366 -> hsl(299, 33%, 30%) */
+    --primary: 299 33% 30%;
+    --primary-foreground: 0 0% 100%;
 
+    /* #39BBC0 -> hsl(182, 54%, 49%) */
     --secondary: 210 40% 96%;
     --secondary-foreground: 222.2 84% 4.9%;
 
     --muted: 210 40% 96%;
     --muted-foreground: 215.4 16.3% 46.9%;
 
-    --accent: 210 40% 96%;
-    --accent-foreground: 222.2 84% 4.9%;
+    --accent: 182 54% 49%;
+    --accent-foreground: 0 0% 100%;
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
@@ -54,8 +57,8 @@
     --muted: 217.2 32.6% 17.5%;
     --muted-foreground: 215 20.2% 65.1%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 182 54% 49%;
+    --accent-foreground: 0 0% 100%;
 
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
@@ -75,14 +78,36 @@
   }
 }
 
+/* Brand theming */
 .special-day {
-  background-color: #fce7f3 !important;
+  background-color: #F3ECF7 !important; /* light purple tint */
 }
 
 .attendance-present {
-  background-color: #dcfce7;
+  background-color: #E6F8F9; /* light teal tint for rows */
 }
 
 .attendance-absent {
   background-color: #fecaca;
 }
+
+/* Pills for week/month cells */
+.brand-pill-present { background-color: #39BBC0; color: #ffffff; }
+.brand-pill-absent { background-color: #653366; color: #ffffff; }
+
+/* Circles in day view leading avatar */
+.brand-circle-present { background-color: #39BBC0 !important; color: #ffffff; }
+.brand-circle-absent { background-color: #653366 !important; color: #ffffff; }
+
+/* Badges in day view */
+.brand-badge-present { background-color: #DDF4F5; color: #136A6E; }
+.brand-badge-absent { background-color: #EDE1F1; color: #4A2751; }
+.special-badge { background-color: #EDE1F1; color: #653366; }
+
+/* Text utility */
+.brand-text-present { color: #39BBC0; }
+.brand-text-absent { color: #653366; }
+
+/* Borders for rows */
+.brand-border-present { border-color: #BFECEE; }
+.brand-border-absent { border-color: #E3D4E7; }

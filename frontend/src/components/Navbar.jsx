@@ -12,7 +12,7 @@ const Navbar = () => {
           <div className="flex items-center space-x-4">
             <Link to="/" className="flex items-center space-x-2">
               <GraduationCap className="h-8 w-8 text-primary" />
-              <span className="text-xl font-bold">Auto Attendance</span>
+<span className="text-xl font-bold text-primary">Auto Attendance</span>
             </Link>
           </div>
           

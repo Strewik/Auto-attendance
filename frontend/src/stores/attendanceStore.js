@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { api } from '@/lib/api'
 
 const useAttendanceStore = create(
   persist(
@@ -11,7 +12,20 @@ const useAttendanceStore = create(
       attendanceData: {},
       
       // Actions
-      createAttendanceSheet: (sheetName, studentList) => {
+      createAttendanceSheet: async (sheetName, studentList) => {
+        // Sanitize students to remove empty optional fields that can fail validation
+        const cleaned = (studentList || []).map(s => ({
+          id: s.id,
+          firstName: s.firstName,
+          lastName: s.lastName,
+          ...(s.email && s.email.toString().trim() !== '' ? { email: s.email.toString().trim() } : {}),
+          ...(s.phoneNumber && s.phoneNumber.toString().trim() !== '' ? { phoneNumber: s.phoneNumber.toString().trim() } : {}),
+        }))
+        // Log payload being sent to backend for debugging
+        try { console.log('[createAttendanceSheet] payload:', JSON.stringify({ name: sheetName, students: cleaned }, null, 2)) } catch {}
+        // Persist to backend first
+        await api.createSheet(sheetName, cleaned)
+        // Then update local state
         set((state) => ({
           attendanceSheets: {
             ...state.attendanceSheets,
@@ -26,7 +40,32 @@ const useAttendanceStore = create(
         }))
       },
 
-      setCurrentSheet: (sheetName) => {
+      setCurrentSheet: async (sheetName) => {
+        // Try to fetch from backend to hydrate full data
+        try {
+          const remote = await api.getSheet(sheetName)
+          set({
+            currentSheet: sheetName,
+            students: remote.students || [],
+            attendanceData: remote.attendanceData || {},
+          })
+          // Cache locally for Dashboard list etc.
+          set((state) => ({
+            attendanceSheets: {
+              ...state.attendanceSheets,
+              [sheetName]: {
+                name: sheetName,
+                students: remote.students || [],
+                attendanceData: remote.attendanceData || {},
+                createdAt: remote.createdAt || new Date().toISOString(),
+                lastModified: remote.lastModified || new Date().toISOString(),
+              }
+            }
+          }))
+          return
+        } catch (e) {
+          // Fallback to local state if not yet in backend
+        }
         const sheet = get().attendanceSheets[sheetName]
         if (sheet) {
           set({
@@ -37,23 +76,21 @@ const useAttendanceStore = create(
         }
       },
 
-      updateAttendance: (date, studentId, status) => {
+      updateAttendance: async (date, studentId, status) => {
+        const { currentSheet } = get()
+        if (currentSheet) {
+          try { await api.patchStudent(currentSheet, date, studentId, status) } catch {}
+        }
         set((state) => {
+          const prev = state.attendanceData[date] || { type: 'regular', data: {} }
           const updatedAttendanceData = {
             ...state.attendanceData,
             [date]: {
-              ...state.attendanceData[date],
-              [studentId]: status
+              ...prev,
+              data: { ...(prev.data || {}), [studentId]: status }
             }
           }
-          
-          // Update current state
-          const newState = {
-            ...state,
-            attendanceData: updatedAttendanceData
-          }
-
-          // Update the stored sheet data
+          const newState = { ...state, attendanceData: updatedAttendanceData }
           if (state.currentSheet) {
             newState.attendanceSheets = {
               ...state.attendanceSheets,
@@ -64,27 +101,21 @@ const useAttendanceStore = create(
               }
             }
           }
-
           return newState
         })
       },
 
-      markSpecialDay: (date, type) => {
+      markSpecialDay: async (date, type) => {
+        const { currentSheet } = get()
+        if (currentSheet) {
+          try { await api.setSpecialDay(currentSheet, date, type) } catch {}
+        }
         set((state) => {
           const updatedAttendanceData = {
             ...state.attendanceData,
-            [date]: {
-              type: 'special',
-              specialType: type, // 'no-class' or 'holiday'
-              data: {}
-            }
+            [date]: { type: 'special', specialType: type, data: {} }
           }
-
-          const newState = {
-            ...state,
-            attendanceData: updatedAttendanceData
-          }
-
+          const newState = { ...state, attendanceData: updatedAttendanceData }
           if (state.currentSheet) {
             newState.attendanceSheets = {
               ...state.attendanceSheets,
@@ -95,12 +126,11 @@ const useAttendanceStore = create(
               }
             }
           }
-
           return newState
         })
       },
 
-      processCSVAttendance: (date, csvData) => {
+      processCSVAttendance: async (date, csvData) => {
         console.log(`Processing CSV attendance for date: ${date}`)
         console.log(`CSV data contains ${csvData.length} records`)
         
@@ -166,6 +196,11 @@ const useAttendanceStore = create(
         console.log(`- Students marked present: ${Object.values(attendanceForDate).filter(status => status === 1).length}`)
         console.log(`- Students marked absent: ${Object.values(attendanceForDate).filter(status => status === 0).length}`)
 
+        // Persist bulk attendance for the date
+        const { currentSheet } = get()
+        if (currentSheet) {
+          try { await api.putDayAttendance(currentSheet, date, attendanceForDate) } catch {}
+        }
         // Update attendance for the date
         set((state) => {
           const updatedAttendanceData = {
@@ -194,22 +229,23 @@ const useAttendanceStore = create(
 
           return newState
         })
+
+        // Return counts so callers can show immediate feedback without reloading
+        const presentCount = Object.values(attendanceForDate).filter(status => status === 1).length
+        const absentCount = Object.values(attendanceForDate).filter(status => status === 0).length
+        return { presentCount, absentCount, updatedAttendanceForDate: attendanceForDate }
       },
 
-      deleteSheet: (sheetName) => {
+      deleteSheet: async (sheetName) => {
+        try { await api.deleteSheet(sheetName) } catch {}
         set((state) => {
           const { [sheetName]: deleted, ...remainingSheets } = state.attendanceSheets
-          const newState = {
-            ...state,
-            attendanceSheets: remainingSheets
-          }
-
+          const newState = { ...state, attendanceSheets: remainingSheets }
           if (state.currentSheet === sheetName) {
             newState.currentSheet = null
             newState.students = []
             newState.attendanceData = {}
           }
-
           return newState
         })
       },
