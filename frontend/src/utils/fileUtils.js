@@ -162,63 +162,208 @@ const findColumnIndex = (headers, possibleNames) => {
   return -1
 }
 
-export const exportToExcel = (sheetName, students, attendanceData) => {
-  const dates = Object.keys(attendanceData).sort()
-  
-  // Create headers
-  const headers = ['First Name', 'Last Name', 'Email', 'Phone Number', ...dates]
-  
-  // Create data rows
-  const rows = students.map(student => {
-    const row = [
-      student.firstName,
-      student.lastName,
-      student.email,
-      student.phoneNumber
-    ]
-    
-    // Add attendance data for each date
-    dates.forEach(date => {
-      const dayData = attendanceData[date]
-      if (dayData?.type === 'special') {
-        row.push('') // Empty for special days
-      } else if (dayData?.type === 'regular') {
-        row.push(dayData.data[student.id] || 0)
-      } else {
-        row.push('')
-      }
-    })
-    
-    return row
+export const exportToExcel = (sheetName, students, modules = [], attendanceByModule = {}) => {
+  // Helper: format date as dd-MMM
+  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+  const fmtDate = (dateStr) => {
+    if (!dateStr) return ''
+    const d = new Date(`${dateStr}T00:00:00`)
+    const dd = String(d.getDate()).padStart(2, '0')
+    const mmm = monthNames[d.getMonth()] || ''
+    return `${dd}-${mmm}`
+  }
+
+  // Build modulesForExport similar to the table view
+  const moduleKeys = Object.keys(attendanceByModule || {})
+  let modulesForExport = []
+  if (Array.isArray(modules) && modules.length > 0) {
+    modulesForExport = modules
+  } else if (moduleKeys.length > 0) {
+    // Fallback: synthesize a single General module sized to max dates found
+    const maxDates = Math.max(
+      0,
+      ...moduleKeys.map(k => Object.keys(attendanceByModule[k] || {}).length)
+    )
+    modulesForExport = [{ id: 'general', name: 'General', dayCount: maxDates }]
+  } else {
+    modulesForExport = []
+  }
+
+  // Build date slots per module (pad to dayCount)
+  const datesSlotsByModule = new Map()
+  modulesForExport.forEach(m => {
+    const planned = typeof m.dayCount === 'number' ? m.dayCount : 0
+    const modDates = Object.keys((attendanceByModule?.[m.id]) || {}).sort()
+    const slots = planned
+    const ordered = modDates.slice(0, slots)
+    while (ordered.length < slots) ordered.push(null)
+    datesSlotsByModule.set(m.id, { slots, dates: ordered })
   })
-  
-  // Create worksheet
-  const wsData = [headers, ...rows]
-  const ws = XLSX.utils.aoa_to_sheet(wsData)
-  
-  // Apply styling for special days
-  dates.forEach((date, dateIndex) => {
-    const colIndex = dateIndex + 4 // Offset by student info columns
-    const dayData = attendanceData[date]
-    
-    if (dayData?.type === 'special') {
-      // Apply pink background for special days
-      for (let rowIndex = 1; rowIndex <= students.length; rowIndex++) {
-        const cellRef = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })
-        if (!ws[cellRef]) ws[cellRef] = { v: '', t: 's' }
-        ws[cellRef].s = {
-          fill: {
-            fgColor: { rgb: 'FCE7F3' }
-          }
-        }
+  // Unassigned block
+  const unassigned = attendanceByModule?.['__unassigned__'] || {}
+  const unassignedDates = Object.keys(unassigned).sort()
+  if (unassignedDates.length > 0) {
+    datesSlotsByModule.set('__unassigned__', { slots: unassignedDates.length, dates: unassignedDates })
+  }
+
+  // Calculate total date slots (modules: dates + Total col, unassigned: dates only)
+  let totalDateSlots = 0
+  const moduleTotalColIndices = [] // track Total column indices for styling borders
+  let colPtrForBlocks = 4
+  modulesForExport.forEach(m => {
+    const slots = (datesSlotsByModule.get(m.id)?.slots || 0)
+    totalDateSlots += (slots + 1)
+    moduleTotalColIndices.push(colPtrForBlocks + slots)
+    colPtrForBlocks += (slots + 1)
+  })
+  if (datesSlotsByModule.has('__unassigned__')) totalDateSlots += datesSlotsByModule.get('__unassigned__').slots
+
+  // Build sheet data rows
+  const titleRow = [ 'Class Attendance Sheet' ]
+  // Fill placeholders so title spans all columns when merged
+  for (let i = 0; i < (3 + totalDateSlots); i++) titleRow.push('')
+
+  // Row 1: Module headers with colspans
+  const headerRow1 = ['First Name', 'Last Name', 'Email', 'Phone Number']
+  modulesForExport.forEach(m => {
+    const slots = (datesSlotsByModule.get(m.id)?.slots || 0) + 1 // +1 for Total col
+    headerRow1.push(m.name || 'Module')
+    for (let i = 1; i < slots; i++) headerRow1.push('')
+  })
+  if (datesSlotsByModule.has('__unassigned__')) {
+    const slots = datesSlotsByModule.get('__unassigned__').slots
+    headerRow1.push('Unassigned')
+    for (let i = 1; i < slots; i++) headerRow1.push('')
+  }
+
+  // Row 2: Dates + Total under each module block
+  const headerRow2 = ['', '', '', '']
+  modulesForExport.forEach(m => {
+    const block = datesSlotsByModule.get(m.id) || { slots: 0, dates: [] }
+    headerRow2.push(...(block.dates || []).map(d => d ? fmtDate(d) : '—'))
+    headerRow2.push('Total')
+  })
+  if (datesSlotsByModule.has('__unassigned__')) {
+    const block = datesSlotsByModule.get('__unassigned__')
+    headerRow2.push(...(block.dates || []).map(d => fmtDate(d)))
+  }
+
+  // Data rows
+  const dataRows = students.map(student => {
+    const row = [student.firstName, student.lastName, student.email || '', student.phoneNumber || '']
+    modulesForExport.forEach(m => {
+      const block = datesSlotsByModule.get(m.id) || { dates: [] }
+      let presentCount = 0
+      for (const d of block.dates) {
+        if (!d) { row.push(''); continue }
+        const status = attendanceByModule?.[m.id]?.[d]?.data?.[student.id]
+        if (status === 1) presentCount += 1
+        row.push(status === 1 ? '✓' : status === 0 ? '✗' : '−')
+      }
+      // Per-student module total
+      row.push(presentCount)
+    })
+    if (datesSlotsByModule.has('__unassigned__')) {
+      const block = datesSlotsByModule.get('__unassigned__')
+      for (const d of block.dates) {
+        const status = attendanceByModule?.['__unassigned__']?.[d]?.data?.[student.id]
+        row.push(status === 1 ? '✓' : status === 0 ? '✗' : '−')
       }
     }
+    return row
   })
-  
+
+  // Spacer + Totals rows
+  const spacerRow = new Array(4 + totalDateSlots).fill('')
+  const totalsRow = new Array(4 + totalDateSlots).fill('')
+  totalsRow[0] = 'Totals'
+  // Fill per-date totals and per-module grand total in the Total columns
+  let colIdx = 4
+  modulesForExport.forEach((m, modIdx) => {
+    const dates = (datesSlotsByModule.get(m.id)?.dates || [])
+    let grandTotal = 0
+    dates.forEach((d) => {
+      let count = 0
+      if (d) {
+        students.forEach(s => { const v = attendanceByModule?.[m.id]?.[d]?.data?.[s.id]; if (v === 1) count += 1 })
+        grandTotal += count
+      }
+      totalsRow[colIdx++] = d ? count : ''
+    })
+    totalsRow[colIdx++] = grandTotal // Total column for module
+  })
+  if (datesSlotsByModule.has('__unassigned__')) {
+    const dates = datesSlotsByModule.get('__unassigned__').dates || []
+    dates.forEach((d) => {
+      let count = 0
+      students.forEach(s => { const v = attendanceByModule?.['__unassigned__']?.[d]?.data?.[s.id]; if (v === 1) count += 1 })
+      totalsRow[colIdx++] = count
+    })
+  }
+
+  const wsData = [titleRow, headerRow1, headerRow2, ...dataRows, spacerRow, totalsRow]
+  const ws = XLSX.utils.aoa_to_sheet(wsData)
+
+  // Apply merges to emulate table layout
+  ws['!merges'] = ws['!merges'] || []
+  const lastCol = 3 + totalDateSlots
+  // Merge title across all columns (row 0)
+  ws['!merges'].push({ s: { r: 0, c: 0 }, e: { r: 0, c: lastCol } })
+  // Merge the first 4 headers vertically across row 1 and 2
+  for (let c = 0; c < 4; c++) {
+    ws['!merges'].push({ s: { r: 1, c }, e: { r: 2, c } })
+  }
+  // Merge module headers horizontally (row 1)
+let mergeColPtr = 4
+  modulesForExport.forEach(m => {
+    const width = (datesSlotsByModule.get(m.id)?.slots || 0) + 1 // dates + Total
+    if (width > 0) {
+      ws['!merges'].push({ s: { r: 1, c: mergeColPtr }, e: { r: 1, c: mergeColPtr + width - 1 } })
+      mergeColPtr += width
+    }
+  })
+  if (datesSlotsByModule.has('__unassigned__')) {
+    const width = datesSlotsByModule.get('__unassigned__').slots
+    if (width > 0) ws['!merges'].push({ s: { r: 1, c: mergeColPtr }, e: { r: 1, c: mergeColPtr + width - 1 } })
+  }
+
+  // Basic styling: bold totals and thick right borders after module Total columns
+  const styleCell = (r, c, style) => {
+    const ref = XLSX.utils.encode_cell({ r, c })
+    if (!ws[ref]) ws[ref] = { v: wsData[r]?.[c] ?? '', t: 's' }
+    ws[ref].s = Object.assign({}, ws[ref].s || {}, style)
+  }
+
+  const firstDataRow = 3
+  const spacerRowIdx = firstDataRow + students.length
+  const totalsRowIdx = spacerRowIdx + 1
+
+  // Bold per-student module totals (the Total column values for each module)
+  let studentTotalColIdxStart = 4
+  modulesForExport.forEach((m, idx) => {
+    const slots = (datesSlotsByModule.get(m.id)?.slots || 0)
+    const totalColIdx = studentTotalColIdxStart + slots
+    for (let r = firstDataRow; r < firstDataRow + students.length; r++) {
+      styleCell(r, totalColIdx, { font: { bold: true } })
+    }
+    studentTotalColIdxStart += (slots + 1)
+  })
+
+  // Bold totals row numbers and label
+  for (let c = 0; c <= lastCol; c++) styleCell(totalsRowIdx, c, { font: { bold: true } })
+
+  // Thick right border after each module Total column (header rows, data rows, totals row)
+  const applyRightBorder = (r, c) => styleCell(r, c, { border: { right: { style: 'thick', color: { rgb: '000000' } } } })
+  moduleTotalColIndices.forEach((cIdx) => {
+    applyRightBorder(1, cIdx) // header row 1 (merged block rightmost)
+    applyRightBorder(2, cIdx) // header row 2 'Total'
+    for (let r = firstDataRow; r < spacerRowIdx; r++) applyRightBorder(r, cIdx)
+    applyRightBorder(totalsRowIdx, cIdx)
+  })
+
   // Create workbook and save
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, sheetName)
-  
   XLSX.writeFile(wb, `${sheetName}_attendance.xlsx`)
 }
 

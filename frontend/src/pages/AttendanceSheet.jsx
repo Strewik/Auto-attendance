@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, Navigate } from 'react-router-dom'
 import useAttendanceStore from '@/stores/attendanceStore'
 import { readCSVFile, exportToExcel } from '@/utils/fileUtils'
@@ -29,21 +29,43 @@ const AttendanceSheet = () => {
     currentSheet,
     students,
     attendanceData,
+    attendanceByModule,
     setCurrentSheet,
     updateAttendance,
     markSpecialDay,
-    processCSVAttendance
+    processCSVAttendance,
+    updateModulesForCurrentSheet,
   } = useAttendanceStore()
 
   const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'))
   const [csvFile, setCsvFile] = useState(null)
-  const [viewMode, setViewMode] = useState('day') // 'day', 'week', 'month'
+  const [viewMode, setViewMode] = useState('day') // 'day', 'week', 'month', 'table'
+  const [selectedModuleId, setSelectedModuleId] = useState('')
+  const [managing, setManaging] = useState(false)
+  const [draftModules, setDraftModules] = useState([])
+
+  // derive modules and mapping for this sheet from store (FE-only config)
+  const sheetConfig = attendanceSheets[decodedSheetName] || {}
+  const modules = sheetConfig.modules || []
+  const dateToModule = sheetConfig.dateToModule || {}
 
   useEffect(() => {
     // Hydrate current sheet once when the route param changes.
     // Avoid depending on attendanceSheets to prevent infinite loops.
     setCurrentSheet(decodedSheetName)
   }, [decodedSheetName])
+
+  useEffect(() => {
+    // Default selected module to the first available module when sheet or modules change
+    if (!selectedModuleId && modules.length > 0) {
+      setSelectedModuleId(modules[0].id)
+    }
+  }, [modules, selectedModuleId])
+
+  useEffect(() => {
+    // Keep draft in sync when toggling manage mode or modules change externally
+    if (!managing) setDraftModules(modules.map(m => ({ ...m })))
+  }, [modules, managing])
 
   useEffect(() => {
     // Animate student rows on mount
@@ -57,8 +79,18 @@ const AttendanceSheet = () => {
     })
   }, [students])
 
-  if (!attendanceSheets[decodedSheetName]) {
-    return <Navigate to="/" replace />
+  // Avoid redirecting away while hydrating from backend; show a lightweight loading state
+  const isHydrating = !attendanceSheets[decodedSheetName]
+  // Render a skeleton while loading
+  if (isHydrating) {
+    return (
+      <div className="space-y-6">
+        <div className="animate-pulse">
+          <div className="h-8 bg-gray-200 rounded w-1/3 mb-4" />
+          <div className="h-40 bg-gray-100 rounded" />
+        </div>
+      </div>
+    )
   }
 
   const handleCSVUpload = async () => {
@@ -74,8 +106,8 @@ const AttendanceSheet = () => {
       const csvData = await readCSVFile(csvFile)
       console.log(`CSV processed, ${csvData.length} records found`)
       
-      // Process the attendance for the selected date and wait for state to update
-      const result = await processCSVAttendance(selectedDate, csvData)
+      // Process the attendance for the selected date under the selected module
+      const result = await processCSVAttendance(selectedDate, csvData, selectedModuleId)
       
       // Immediate feedback using returned counts; UI is already updated via state
       const presentCount = result?.presentCount ?? 0
@@ -95,7 +127,7 @@ const AttendanceSheet = () => {
 
   const handleExport = () => {
     try {
-      exportToExcel(decodedSheetName, students, attendanceData)
+      exportToExcel(decodedSheetName, students, modules, attendanceByModule)
       toast.success('Attendance sheet exported successfully')
     } catch (error) {
       toast.error(`Failed to export: ${error.message}`)
@@ -105,7 +137,7 @@ const AttendanceSheet = () => {
   const toggleAttendance = (studentId) => {
     const currentStatus = attendanceData[selectedDate]?.data?.[studentId] || 0
     const newStatus = currentStatus === 1 ? 0 : 1
-    updateAttendance(selectedDate, studentId, newStatus)
+    updateAttendance(selectedDate, studentId, newStatus, selectedModuleId)
   }
 
   const markNoClass = () => {
@@ -148,12 +180,52 @@ const AttendanceSheet = () => {
   const dayData = attendanceData[selectedDate]
   const isSpecialDay = dayData?.type === 'special'
 
+  // Build module-grouped date slots for table layout (per-module attendance)
+  const modulesForRender = useMemo(() => {
+    if (modules.length > 0) return modules
+    // Fallback virtual module if none defined but we have recorded data
+    const keys = Object.keys(attendanceByModule || {})
+    if (keys.length > 0) {
+      return [{ id: 'general', name: 'General', dayCount: Math.max(...keys.map(k => Object.keys(attendanceByModule[k] || {}).length)) }]
+    }
+    return []
+  }, [modules, attendanceByModule])
+
+  const datesSlotsByModule = useMemo(() => {
+    const map = new Map()
+    for (const m of modulesForRender) {
+      const planned = (typeof m.dayCount === 'number' ? m.dayCount : 0)
+      const modDates = Object.keys((attendanceByModule?.[m.id]) || {}).sort()
+      const slots = planned
+      const ordered = modDates.slice(0, slots)
+      // pad with nulls to maintain colspan equal to planned slots
+      while (ordered.length < slots) ordered.push(null)
+      map.set(m.id, { slots, dates: ordered })
+    }
+    // Unassigned sessions (if any)
+    const unassigned = attendanceByModule?.['__unassigned__'] || {}
+    const unassignedDates = Object.keys(unassigned).sort()
+    if (unassignedDates.length > 0) {
+      map.set('__unassigned__', { slots: unassignedDates.length, dates: unassignedDates })
+    }
+    return map
+  }, [modulesForRender, attendanceByModule])
+
+  const totalDateSlots = useMemo(() => {
+    let total = 0
+    // Each module contributes its date slots plus one Total column
+    modulesForRender.forEach(m => { total += ((datesSlotsByModule.get(m.id)?.slots || 0) + 1) })
+    // Include unassigned (dates only, no Total column)
+    if (datesSlotsByModule.has('__unassigned__')) total += datesSlotsByModule.get('__unassigned__').slots
+    return total
+  }, [modulesForRender, datesSlotsByModule])
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-<h1 className="text-3xl font-bold tracking-tight text-primary">{decodedSheetName}</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-primary">{decodedSheetName}</h1>
           <p className="text-muted-foreground">
             Manage attendance for {students.length} students
           </p>
@@ -185,6 +257,14 @@ const AttendanceSheet = () => {
             >
               Month
             </Button>
+            <Button 
+              variant={viewMode === 'table' ? 'default' : 'ghost'} 
+              size="sm"
+              onClick={() => setViewMode('table')}
+              className="px-3 py-1"
+            >
+              Table
+            </Button>
           </div>
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
@@ -193,8 +273,8 @@ const AttendanceSheet = () => {
         </div>
       </div>
 
-      {/* Date Selection and Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      {/* Date, Module Selection and Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium">Selected Date</CardTitle>
@@ -205,6 +285,24 @@ const AttendanceSheet = () => {
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
             />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Module</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <select
+              className="w-full border rounded p-2"
+              value={selectedModuleId}
+              onChange={(e) => setSelectedModuleId(e.target.value)}
+            >
+              {modules.map(m => (
+                <option key={m.id} value={m.id}>{m.name || 'Untitled Module'}</option>
+              ))}
+              {modules.length === 0 && <option value="">No modules</option>}
+            </select>
           </CardContent>
         </Card>
 
@@ -235,17 +333,17 @@ const AttendanceSheet = () => {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium flex items-center">
-<UserX className="h-4 w-4 mr-2 text-red-600" />
+              <UserX className="h-4 w-4 mr-2 text-red-600" />
               Absent
             </CardTitle>
           </CardHeader>
           <CardContent>
-<div className="text-2xl font-bold text-red-600">{stats.absent}</div>
+            <div className="text-2xl font-bold text-red-600">{stats.absent}</div>
           </CardContent>
         </Card>
       </div>
 
-      {/* CSV Upload and Special Day Controls */}
+      {/* CSV Upload, Special Day Controls, and Manage Modules */}
       <Card>
         <CardContent className="pt-6">
           <div className="flex flex-col sm:flex-row items-center space-y-2 sm:space-y-0 sm:space-x-4">
@@ -270,8 +368,54 @@ const AttendanceSheet = () => {
                 <MapPin className="h-4 w-4 mr-2" />
                 Holiday
               </Button>
+              <Button variant={managing ? 'default' : 'outline'} onClick={() => setManaging(!managing)}>
+                {managing ? 'Close Manager' : 'Manage Modules'}
+              </Button>
             </div>
           </div>
+
+          {managing && (
+            <div className="mt-6 border rounded-lg p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-semibold">Edit Modules</h3>
+                <div className="space-x-2">
+                  <Button size="sm" variant="outline" onClick={() => setDraftModules([...draftModules, { id: `${Date.now()}_${Math.random().toString(36).slice(2,8)}`, name: '', dayCount: 1 }])}>Add Module</Button>
+                  <Button size="sm" onClick={async () => {
+                    await updateModulesForCurrentSheet(draftModules)
+                    toast.success('Modules updated')
+                    setManaging(false)
+                  }}>Save Changes</Button>
+                </div>
+              </div>
+              <div className="space-y-3">
+                {draftModules.map((m, idx) => (
+                  <div key={m.id} className="grid grid-cols-1 md:grid-cols-5 gap-2 items-end border p-3 rounded">
+                    <div className="md:col-span-3">
+                      <label className="text-sm font-medium">Name</label>
+                      <Input value={m.name} placeholder={`Module ${idx+1}`} onChange={(e) => {
+                        const v = e.target.value
+                        setDraftModules(draftModules.map(x => x.id === m.id ? { ...x, name: v } : x))
+                      }} />
+                    </div>
+                    <div className="md:col-span-1">
+                      <label className="text-sm font-medium">Day count</label>
+                      <Input type="number" min={1} value={m.dayCount ?? 1} onChange={(e) => {
+                        const v = parseInt(e.target.value, 10)
+                        setDraftModules(draftModules.map(x => x.id === m.id ? { ...x, dayCount: isNaN(v) ? 1 : Math.max(1, v) } : x))
+                      }} />
+                    </div>
+                    <div className="md:col-span-1 flex justify-end">
+                      <Button variant="ghost" className="text-destructive" onClick={() => setDraftModules(draftModules.filter(x => x.id !== m.id))}>Remove</Button>
+                    </div>
+                  </div>
+                ))}
+                {draftModules.length === 0 && (
+                  <div className="text-sm text-muted-foreground">No modules. Click "Add Module" to create one.</div>
+                )}
+              </div>
+              <div className="text-xs text-muted-foreground mt-3">Note: Removing a module hides its columns in the table but does not delete historical attendance records.</div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -315,8 +459,8 @@ const AttendanceSheet = () => {
                                   ? 'special-day brand-text-absent'
                                   : status === 1
                                   ? 'brand-pill-present'
-: status === 0 ?
-'attendance-absent text-red-700'
+                                  : status === 0 ?
+                                  'attendance-absent text-red-700'
                                   : 'bg-gray-100 text-gray-400'
                               }`}
                               onClick={() => {
@@ -336,6 +480,52 @@ const AttendanceSheet = () => {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  {/* Spacer row */}
+                  <tr>
+                    <td colSpan={4 + totalDateSlots} className="p-2" />
+                  </tr>
+                  {/* Totals row */}
+                  <tr>
+                    <td className="border p-2 font-bold">Totals</td>
+                    <td className="border p-2" />
+                    <td className="border p-2" />
+                    <td className="border p-2" />
+                    {modulesForRender.map(m => {
+                      const dates = (datesSlotsByModule.get(m.id)?.dates || [])
+                      const perDateTotals = dates.map((d, idx) => {
+                        if (!d) return <td key={`tot-${m.id}-${idx}`} className="border p-2 text-center"> </td>
+                        let count = 0
+                        students.forEach(s => {
+                          const val = attendanceByModule?.[m.id]?.[d]?.data?.[s.id]
+                          if (val === 1) count += 1
+                        })
+                        return <td key={`tot-${m.id}-${idx}`} className="border p-2 font-bold text-center">{count}</td>
+                      })
+                      // Module grand total across all dates (sum of per-date totals)
+                      const moduleGrandTotal = dates.reduce((sum, d) => {
+                        if (!d) return sum
+                        let c = 0
+                        students.forEach(s => { const v = attendanceByModule?.[m.id]?.[d]?.data?.[s.id]; if (v === 1) c += 1 })
+                        return sum + c
+                      }, 0)
+                      return (
+                        <React.Fragment key={`totals-${m.id}`}>
+                          {perDateTotals}
+                          <td className="border p-2 font-bold text-center border-r-4 border-black">{moduleGrandTotal}</td>
+                        </React.Fragment>
+                      )
+                    })}
+                    {datesSlotsByModule.has('__unassigned__') && (
+                      (datesSlotsByModule.get('__unassigned__').dates || []).map((d, idx) => {
+                        if (!d) return <td key={`tot-unassigned-${idx}`} className="border p-2" />
+                        let count = 0
+                        students.forEach(s => { const v = attendanceByModule?.['__unassigned__']?.[d]?.data?.[s.id]; if (v === 1) count += 1 })
+                        return <td key={`tot-unassigned-${idx}`} className="border p-2 font-bold text-center">{count}</td>
+                      })
+                    )}
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </CardContent>
@@ -381,8 +571,8 @@ const AttendanceSheet = () => {
                                   ? 'special-day brand-text-absent'
                                   : status === 1
                                   ? 'brand-pill-present'
-: status === 0 ?
-'attendance-absent text-red-700'
+                                  : status === 0 ?
+                                  'attendance-absent text-red-700'
                                   : 'bg-gray-100 text-gray-400'
                               }`}
                               onClick={() => {
@@ -399,6 +589,112 @@ const AttendanceSheet = () => {
                           </td>
                         )
                       })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Table View (module-grouped like table.html) */}
+      {viewMode === 'table' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Attendance Table</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-center">
+                <thead>
+                  <tr>
+                    <th colSpan={4 + totalDateSlots} className="p-2 bg-gray-200 text-lg font-semibold">Class Attendance Sheet</th>
+                  </tr>
+                  <tr>
+                    <th rowSpan={2} className="border p-2">First Name</th>
+                    <th rowSpan={2} className="border p-2">Last Name</th>
+                    <th rowSpan={2} className="border p-2">Email</th>
+                    <th rowSpan={2} className="border p-2">Phone Number</th>
+                    {modulesForRender.map(m => {
+                      const slots = (datesSlotsByModule.get(m.id)?.slots || 0) + 1 // +1 for Total
+                      return (
+                        <th key={m.id} className="border p-2 bg-gray-100 border-r-4 border-black" colSpan={slots}>
+                          {m.name || 'Module'}
+                        </th>
+                      )
+                    })}
+                    {datesSlotsByModule.has('__unassigned__') && (
+                      <th className="border p-2 bg-gray-100" colSpan={datesSlotsByModule.get('__unassigned__').slots}>Unassigned</th>
+                    )}
+                  </tr>
+                  <tr>
+                    {modulesForRender.map(m => (
+                      <React.Fragment key={`hdr-${m.id}`}>
+                        {(datesSlotsByModule.get(m.id)?.dates || []).map((d, idx) => (
+                          <th key={`${m.id}-${idx}`} className="border p-2 text-xs">{d ? format(new Date(d), 'dd-MMM') : '—'}</th>
+                        ))}
+                        <th className="border p-2 text-xs font-semibold border-r-4 border-black">Total</th>
+                      </React.Fragment>
+                    ))}
+                    {datesSlotsByModule.has('__unassigned__') && (
+                      (datesSlotsByModule.get('__unassigned__').dates || []).map((d, idx) => (
+                        <th key={`unassigned-${idx}`} className="border p-2 text-xs">{format(new Date(d), 'dd-MMM')}</th>
+                      ))
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.map(student => (
+                    <tr key={student.id} className="student-row">
+                      <td className="border p-2">{student.firstName}</td>
+                      <td className="border p-2">{student.lastName}</td>
+                      <td className="border p-2">{student.email || ''}</td>
+                      <td className="border p-2">{student.phoneNumber || ''}</td>
+                      {modulesForRender.map(m => {
+                        const dates = (datesSlotsByModule.get(m.id)?.dates || [])
+                        let presentCount = 0
+                        const dateCells = dates.map((d, idx) => {
+                          if (!d) return <td key={`${student.id}-${m.id}-${idx}`} className="border p-2">—</td>
+                          const status = attendanceByModule?.[m.id]?.[d]?.data?.[student.id]
+                          if (status === 1) presentCount += 1
+                          const className = status === 1
+                            ? 'brand-pill-present'
+                            : status === 0
+                              ? 'attendance-absent text-red-700'
+                              : 'bg-gray-100 text-gray-400'
+                          return (
+                            <td key={`${student.id}-${m.id}-${idx}`} className="border p-2 text-center">
+                              <div className={`w-6 h-6 rounded-full mx-auto flex items-center justify-center text-xs font-medium ${className}`}>
+                                {status === 1 ? '✓' : status === 0 ? '✗' : '−'}
+                              </div>
+                            </td>
+                          )
+                        })
+                        return (
+                          <React.Fragment key={`${student.id}-${m.id}-block`}>
+                            {dateCells}
+                            <td className="border p-2 font-bold text-center border-r-4 border-black">{presentCount}</td>
+                          </React.Fragment>
+                        )
+                      })}
+                      {datesSlotsByModule.has('__unassigned__') && (
+                        (datesSlotsByModule.get('__unassigned__').dates || []).map((d, idx) => {
+                          const status = attendanceByModule?.['__unassigned__']?.[d]?.data?.[student.id]
+                          const className = status === 1
+                            ? 'brand-pill-present'
+                            : status === 0
+                              ? 'attendance-absent text-red-700'
+                              : 'bg-gray-100 text-gray-400'
+                          return (
+                            <td key={`${student.id}-unassigned-${idx}`} className="border p-2 text-center">
+                              <div className={`w-6 h-6 rounded-full mx-auto flex items-center justify-center text-xs font-medium ${className}`}>
+                                {status === 1 ? '✓' : status === 0 ? '✗' : '−'}
+                              </div>
+                            </td>
+                          )
+                        })
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -433,9 +729,9 @@ const AttendanceSheet = () => {
                     className={`student-row flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
                       isSpecialDay
                         ? 'special-day'
-: status === 1
-? 'attendance-present border-green-200'
-: 'attendance-absent border-red-200'
+                        : status === 1
+                        ? 'attendance-present border-green-200'
+                        : 'attendance-absent border-red-200'
                     } ${!isSpecialDay ? 'hover:shadow-md' : ''}`}
                     onClick={() => !isSpecialDay && toggleAttendance(student.id)}
                   >
@@ -444,9 +740,9 @@ const AttendanceSheet = () => {
                         className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold ${
                           isSpecialDay
                             ? 'bg-pink-400'
-: status === 1
-? 'brand-circle-present'
-: 'bg-red-500'
+                            : status === 1
+                            ? 'brand-circle-present'
+                            : 'bg-red-500'
                         }`}
                       >
                         {isSpecialDay ? (
@@ -473,9 +769,9 @@ const AttendanceSheet = () => {
                         className={`px-3 py-1 rounded-full text-sm font-medium ${
                           isSpecialDay
                             ? 'special-badge'
-: status === 1
-? 'brand-badge-present'
-: 'bg-red-100 text-red-700'
+                            : status === 1
+                            ? 'brand-badge-present'
+                            : 'bg-red-100 text-red-700'
                         }`}
                       >
                         {isSpecialDay
@@ -488,8 +784,8 @@ const AttendanceSheet = () => {
                       </div>
                     </div>
                   </div>
-                )
-              })}
+                )}
+              )}
             </div>
           </CardContent>
         </Card>

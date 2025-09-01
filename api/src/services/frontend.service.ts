@@ -18,7 +18,7 @@ function isSpecialSheet(tags?: string[] | null): { special: boolean; type?: "hol
   return { special: true };
 }
 
-export async function createSheetByName(name: string, students: { id: string; firstName: string; lastName: string; email?: string; phoneNumber?: string }[]) {
+export async function createSheetByName(name: string, students: { id: string; firstName: string; lastName: string; email?: string; phoneNumber?: string }[], modules: { id: string; name: string; dayCount: number }[] = []) {
   // Ensure unique group name for this simple FE integration
   const existing = await Group.findOne({ name }).lean();
   if (existing) {
@@ -26,7 +26,7 @@ export async function createSheetByName(name: string, students: { id: string; fi
     err.statusCode = 409;
     throw err;
   }
-  const group = await Group.create({ name });
+  const group = await Group.create({ name, modules: (modules || []).map(m => ({ id: m.id, name: m.name, dayCount: m.dayCount || 0 })) });
   if (students?.length) {
     const bulk = students.map((s) => ({
       updateOne: {
@@ -46,8 +46,10 @@ export async function getFrontendSheetByName(name: string) {
   const members = await Member.find({ group: group._id }).sort({ lastName: 1, firstName: 1 }).lean();
   const sessions = await Sheet.find({ group: group._id }).lean();
 
-  // Build attendanceData map
+  // Build module-specific attendance and an aggregated per-day view
+  const attendanceByModule: Record<string, any> = {};
   const attendanceData: Record<string, any> = {};
+
   // Preload records per session id
   const sessionIds = sessions.map((s) => s._id);
   const records = await AttendanceRecord.find({ sheet: { $in: sessionIds } }).lean();
@@ -57,32 +59,41 @@ export async function getFrontendSheetByName(name: string) {
     (bySheet[key] ||= []).push(r);
   }
 
-  for (const s of sessions) {
-    const dateStr = dayjs(s.scheduledFor).format("YYYY-MM-DD");
-    const special = isSpecialSheet(s.tags);
-    if (special.special) {
-      attendanceData[dateStr] = { type: "special", specialType: special.type, data: {} };
-      continue;
-    }
-    // Initialize with empty map; we'll fill using member mapping below
-    attendanceData[dateStr] = { type: "regular", data: {} };
-  }
-
   // Build student map for quick lookup
   const memberById = new Map<string, any>();
   for (const m of members) memberById.set(String(m._id), m);
-  // Fill day maps with both present (1) and absent (0)
+
   for (const s of sessions) {
     const dateStr = dayjs(s.scheduledFor).format("YYYY-MM-DD");
     const special = isSpecialSheet(s.tags);
-    if (special.special) continue;
-    const dayMap: Record<string, number> = attendanceData[dateStr]?.data || {};
+    const moduleTag = (s.tags || []).find((t) => t.startsWith("module:"));
+    const moduleId = moduleTag ? moduleTag.split(":")[1] : "__unassigned__";
+
+    if (special.special) {
+      // Special day overrides aggregated view for that date
+      attendanceData[dateStr] = { type: "special", specialType: special.type, data: {} };
+      continue;
+    }
+
+    // Build module-specific map
+    const dayMap: Record<string, number> = {};
     const recs = await AttendanceRecord.find({ sheet: s._id }).select({ member: 1, status: 1 }).lean();
     for (const r of recs) {
       const m = memberById.get(String(r.member));
       if (m?.externalId) dayMap[m.externalId] = r.status === "present" ? 1 : 0;
     }
-    attendanceData[dateStr] = { type: "regular", data: dayMap };
+    (attendanceByModule[moduleId] ||= {});
+    attendanceByModule[moduleId][dateStr] = { type: "regular", data: dayMap };
+
+    // Update aggregated per-day view: present if present in any module session
+    if (attendanceData[dateStr]?.type !== 'special') {
+      const agg = attendanceData[dateStr] && attendanceData[dateStr].type === 'regular' ? (attendanceData[dateStr].data || {}) : {};
+      const combined: Record<string, number> = { ...agg };
+      for (const [sid, statusNum] of Object.entries(dayMap)) {
+        if (statusNum === 1) combined[sid] = 1; else if (combined[sid] !== 1) combined[sid] = 0;
+      }
+      attendanceData[dateStr] = { type: 'regular', data: combined };
+    }
   }
 
   const students = members.map((m) => ({
@@ -97,7 +108,7 @@ export async function getFrontendSheetByName(name: string) {
   const createdAt = sessions.length ? sessions.reduce((min, s) => (s.createdAt < min ? s.createdAt : min), sessions[0].createdAt) : group.createdAt;
   const lastModified = sessions.length ? sessions.reduce((max, s) => (s.updatedAt > max ? s.updatedAt : max), sessions[0].updatedAt) : group.updatedAt;
 
-  return { name: group.name, students, attendanceData, createdAt, lastModified };
+  return { name: group.name, students, attendanceData, attendanceByModule, createdAt, lastModified, modules: group.modules || [] };
 }
 
 export async function deleteSheetByName(name: string) {
@@ -110,23 +121,28 @@ export async function deleteSheetByName(name: string) {
   await Group.findByIdAndDelete(group._id);
 }
 
-async function ensureSession(groupId: Types.ObjectId, dateStr: string) {
+async function ensureSession(groupId: Types.ObjectId, dateStr: string, moduleId?: string) {
   const date = dateOnlyToDate(dateStr);
-  let sheet = await Sheet.findOne({ group: groupId, scheduledFor: date });
+  let query: any = { group: groupId, scheduledFor: date };
+  if (moduleId) {
+    query.tags = { $in: ["module:" + moduleId] };
+  }
+  let sheet = await Sheet.findOne(query);
   if (!sheet) {
-    sheet = await Sheet.create({ group: groupId, scheduledFor: date, title: null, locked: false, tags: [] });
+    const tags = moduleId ? ["module:" + moduleId] : [];
+    sheet = await Sheet.create({ group: groupId, scheduledFor: date, title: null, locked: false, tags });
   }
   return sheet;
 }
 
-export async function bulkSetAttendanceByDate(name: string, dateStr: string, data: Record<string, number>) {
+export async function bulkSetAttendanceByDate(name: string, dateStr: string, data: Record<string, number>, moduleId?: string) {
   const group = await Group.findOne({ name });
   if (!group) return null;
   const members = await Member.find({ group: group._id }).lean();
   const memberByExternal: Record<string, Types.ObjectId> = {};
   for (const m of members) if (m.externalId) memberByExternal[m.externalId] = m._id;
 
-  const sheet = await ensureSession(group._id, dateStr);
+  const sheet = await ensureSession(group._id, dateStr, moduleId);
   // Clear any special tags since we're setting regular attendance
   if ((sheet.tags || []).some((t) => t.startsWith("special:"))) {
     sheet.tags = (sheet.tags || []).filter((t) => !t.startsWith("special:"));
@@ -177,17 +193,18 @@ export async function setSpecialDay(name: string, dateStr: string, type: "holida
   return { ok: true };
 }
 
-export async function patchStudentAttendance(name: string, dateStr: string, studentExternalId: string, status: number) {
+export async function patchStudentAttendance(name: string, dateStr: string, studentExternalId: string, status: number, moduleId?: string) {
   const group = await Group.findOne({ name });
   if (!group) return null;
   const member = await Member.findOne({ group: group._id, externalId: studentExternalId });
   if (!member) return null;
-  const sheet = await ensureSession(group._id, dateStr);
+  const sheet = await ensureSession(group._id, dateStr, moduleId);
   // If special currently, remove special tag as we're recording regular attendance now
   if ((sheet.tags || []).some((t) => t.startsWith("special:"))) {
     sheet.tags = (sheet.tags || []).filter((t) => !t.startsWith("special:"));
     await sheet.save();
   }
+
   if (status === 1) {
     await AttendanceRecord.updateOne(
       { sheet: sheet._id, member: member._id },
@@ -202,5 +219,13 @@ export async function patchStudentAttendance(name: string, dateStr: string, stud
     );
   }
   return { ok: true };
+}
+
+export async function updateGroupModules(name: string, modules: { id: string; name: string; dayCount: number }[]) {
+  const group = await Group.findOne({ name });
+  if (!group) return [];
+  group.modules = (modules || []).map((m) => ({ id: String(m.id), name: String(m.name), dayCount: Math.max(0, Number(m.dayCount) || 0) }));
+  await group.save();
+  return group.modules || [];
 }
 

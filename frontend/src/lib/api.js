@@ -24,11 +24,12 @@ async function http(method, path, body) {
 }
 
 export const api = {
-  createSheet: (name, students) => http("POST", "/sheets", { name, students }),
+  createSheet: (name, students, modules = []) => http("POST", "/sheets", { name, students, modules }),
   getSheet: (name) => http("GET", `/sheets/${encodeURIComponent(name)}`),
   deleteSheet: (name) => http("DELETE", `/sheets/${encodeURIComponent(name)}`),
-  putDayAttendance: (name, date, data) => http("PUT", `/sheets/${encodeURIComponent(name)}/dates/${date}/attendance`, { data }),
+  putDayAttendance: (name, date, data, moduleId) => http("PUT", `/sheets/${encodeURIComponent(name)}/dates/${date}/attendance`, { data, moduleId }),
   setSpecialDay: (name, date, type) => http("PATCH", `/sheets/${encodeURIComponent(name)}/dates/${date}/special`, { type }),
-  patchStudent: (name, date, studentId, status) => http("PATCH", `/sheets/${encodeURIComponent(name)}/dates/${date}/students/${encodeURIComponent(studentId)}`, { status }),
+  patchStudent: (name, date, studentId, status, moduleId) => http("PATCH", `/sheets/${encodeURIComponent(name)}/dates/${date}/students/${encodeURIComponent(studentId)}`, { status, moduleId }),
+  updateModules: (name, modules) => http("PATCH", `/sheets/${encodeURIComponent(name)}/modules`, { modules }),
 };
 

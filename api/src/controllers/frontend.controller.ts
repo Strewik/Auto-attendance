@@ -6,15 +6,16 @@ import {
   bulkSetAttendanceByDate,
   setSpecialDay,
   patchStudentAttendance,
+  updateGroupModules,
 } from "../services/frontend.service";
 import { logger } from "../utils/logger";
 
 export async function create(req: Request, res: Response) {
-  const { name, students } = req.body as { name: string; students: any[] };
+  const { name, students, modules } = req.body as { name: string; students: any[]; modules?: any[] };
   // Log payload again upon entering controller for correlation
   const l: any = (req as any).log || logger;
-  l.info({ name, studentsCount: Array.isArray(students) ? students.length : undefined }, "fe.createSheet.controller");
-  const out = await createSheetByName(name, students || []);
+  l.info({ name, studentsCount: Array.isArray(students) ? students.length : undefined, modulesCount: Array.isArray(modules) ? modules.length : undefined }, "fe.createSheet.controller");
+  const out = await createSheetByName(name, students || [], modules || []);
   res.status(201).json(out);
 }
 
@@ -32,8 +33,8 @@ export async function remove(req: Request, res: Response) {
 
 export async function putDayAttendance(req: Request, res: Response) {
   const { name, date } = req.params as any;
-  const { data } = req.body as { data: Record<string, number> };
-  await bulkSetAttendanceByDate(name, date, data || {});
+  const { data, moduleId } = req.body as { data: Record<string, number>; moduleId?: string };
+  await bulkSetAttendanceByDate(name, date, data || {}, moduleId);
   res.json({ ok: true });
 }
 
@@ -46,8 +47,15 @@ export async function setSpecial(req: Request, res: Response) {
 
 export async function patchStudent(req: Request, res: Response) {
   const { name, date, studentId } = req.params as any;
-  const { status } = req.body as { status: number };
-  await patchStudentAttendance(name, date, studentId, status);
+  const { status, moduleId } = req.body as { status: number; moduleId?: string };
+  await patchStudentAttendance(name, date, studentId, status, moduleId);
   res.json({ ok: true });
+}
+
+export async function updateModules(req: Request, res: Response) {
+  const { name } = req.params as any;
+  const { modules } = req.body as { modules: { id: string; name: string; dayCount: number }[] };
+  const updated = await updateGroupModules(name, modules);
+  res.json({ modules: updated });
 }
 
