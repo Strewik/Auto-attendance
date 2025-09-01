@@ -127,7 +127,7 @@ const AttendanceSheet = () => {
 
   const handleExport = () => {
     try {
-      exportToExcel(decodedSheetName, students, modules, attendanceByModule)
+      exportToExcel(decodedSheetName, students, modules, attendanceByModule, attendanceData)
       toast.success('Attendance sheet exported successfully')
     } catch (error) {
       toast.error(`Failed to export: ${error.message}`)
@@ -191,13 +191,21 @@ const AttendanceSheet = () => {
     return []
   }, [modules, attendanceByModule])
 
+  const specialDates = useMemo(() => Object.keys(attendanceData || {}).filter(d => attendanceData[d]?.type === 'special').sort(), [attendanceData])
+
   const datesSlotsByModule = useMemo(() => {
     const map = new Map()
     for (const m of modulesForRender) {
       const planned = (typeof m.dayCount === 'number' ? m.dayCount : 0)
       const modDates = Object.keys((attendanceByModule?.[m.id]) || {}).sort()
       const slots = planned
-      const ordered = modDates.slice(0, slots)
+      let ordered = modDates.slice(0, slots)
+      // Inject special dates so they show on the table if there is room
+      for (const d of specialDates) {
+        if (ordered.length >= slots) break
+        if (!ordered.includes(d)) ordered.push(d)
+      }
+      ordered = ordered.sort()
       // pad with nulls to maintain colspan equal to planned slots
       while (ordered.length < slots) ordered.push(null)
       map.set(m.id, { slots, dates: ordered })
@@ -209,7 +217,7 @@ const AttendanceSheet = () => {
       map.set('__unassigned__', { slots: unassignedDates.length, dates: unassignedDates })
     }
     return map
-  }, [modulesForRender, attendanceByModule])
+  }, [modulesForRender, attendanceByModule, specialDates, attendanceData])
 
   const totalDateSlots = useMemo(() => {
     let total = 0
@@ -480,52 +488,6 @@ const AttendanceSheet = () => {
                     </tr>
                   ))}
                 </tbody>
-                <tfoot>
-                  {/* Spacer row */}
-                  <tr>
-                    <td colSpan={4 + totalDateSlots} className="p-2" />
-                  </tr>
-                  {/* Totals row */}
-                  <tr>
-                    <td className="border p-2 font-bold">Totals</td>
-                    <td className="border p-2" />
-                    <td className="border p-2" />
-                    <td className="border p-2" />
-                    {modulesForRender.map(m => {
-                      const dates = (datesSlotsByModule.get(m.id)?.dates || [])
-                      const perDateTotals = dates.map((d, idx) => {
-                        if (!d) return <td key={`tot-${m.id}-${idx}`} className="border p-2 text-center"> </td>
-                        let count = 0
-                        students.forEach(s => {
-                          const val = attendanceByModule?.[m.id]?.[d]?.data?.[s.id]
-                          if (val === 1) count += 1
-                        })
-                        return <td key={`tot-${m.id}-${idx}`} className="border p-2 font-bold text-center">{count}</td>
-                      })
-                      // Module grand total across all dates (sum of per-date totals)
-                      const moduleGrandTotal = dates.reduce((sum, d) => {
-                        if (!d) return sum
-                        let c = 0
-                        students.forEach(s => { const v = attendanceByModule?.[m.id]?.[d]?.data?.[s.id]; if (v === 1) c += 1 })
-                        return sum + c
-                      }, 0)
-                      return (
-                        <React.Fragment key={`totals-${m.id}`}>
-                          {perDateTotals}
-                          <td className="border p-2 font-bold text-center border-r-4 border-black">{moduleGrandTotal}</td>
-                        </React.Fragment>
-                      )
-                    })}
-                    {datesSlotsByModule.has('__unassigned__') && (
-                      (datesSlotsByModule.get('__unassigned__').dates || []).map((d, idx) => {
-                        if (!d) return <td key={`tot-unassigned-${idx}`} className="border p-2" />
-                        let count = 0
-                        students.forEach(s => { const v = attendanceByModule?.['__unassigned__']?.[d]?.data?.[s.id]; if (v === 1) count += 1 })
-                        return <td key={`tot-unassigned-${idx}`} className="border p-2 font-bold text-center">{count}</td>
-                      })
-                    )}
-                  </tr>
-                </tfoot>
               </table>
             </div>
           </CardContent>
@@ -656,6 +618,16 @@ const AttendanceSheet = () => {
                         let presentCount = 0
                         const dateCells = dates.map((d, idx) => {
                           if (!d) return <td key={`${student.id}-${m.id}-${idx}`} className="border p-2">—</td>
+                          const isSpecial = attendanceData?.[d]?.type === 'special'
+                          if (isSpecial) {
+                            return (
+                              <td key={`${student.id}-${m.id}-${idx}`} className="border p-2 text-center">
+                                <div className={`w-6 h-6 rounded-full mx-auto flex items-center justify-center text-xs font-medium special-day`}>
+                                  {attendanceData[d].specialType === 'holiday' ? <MapPin className="h-3 w-3" /> : <Coffee className="h-3 w-3" />}
+                                </div>
+                              </td>
+                            )
+                          }
                           const status = attendanceByModule?.[m.id]?.[d]?.data?.[student.id]
                           if (status === 1) presentCount += 1
                           const className = status === 1
@@ -680,6 +652,16 @@ const AttendanceSheet = () => {
                       })}
                       {datesSlotsByModule.has('__unassigned__') && (
                         (datesSlotsByModule.get('__unassigned__').dates || []).map((d, idx) => {
+                        const isSpecial = attendanceData?.[d]?.type === 'special'
+                          if (isSpecial) {
+                            return (
+                              <td key={`${student.id}-unassigned-${idx}`} className="border p-2 text-center">
+                                <div className={`w-6 h-6 rounded-full mx-auto flex items-center justify-center text-xs font-medium special-day`}>
+                                  {attendanceData[d].specialType === 'holiday' ? <MapPin className="h-3 w-3" /> : <Coffee className="h-3 w-3" />}
+                                </div>
+                              </td>
+                            )
+                          }
                           const status = attendanceByModule?.['__unassigned__']?.[d]?.data?.[student.id]
                           const className = status === 1
                             ? 'brand-pill-present'
@@ -698,6 +680,49 @@ const AttendanceSheet = () => {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={4 + totalDateSlots} className="p-2" />
+                  </tr>
+                  <tr>
+                    <td className="border p-2 font-bold">Totals</td>
+                    <td className="border p-2" />
+                    <td className="border p-2" />
+                    <td className="border p-2" />
+                    {modulesForRender.map(m => {
+                      const dates = (datesSlotsByModule.get(m.id)?.dates || [])
+                      const perDateTotals = dates.map((d, idx) => {
+                        if (!d) return <td key={`tot-${m.id}-${idx}`} className="border p-2 text-center"> </td>
+                        let count = 0
+                        students.forEach(s => {
+                          const val = attendanceByModule?.[m.id]?.[d]?.data?.[s.id]
+                          if (val === 1) count += 1
+                        })
+                        return <td key={`tot-${m.id}-${idx}`} className="border p-2 font-bold text-center">{count}</td>
+                      })
+                      const moduleGrandTotal = dates.reduce((sum, d) => {
+                        if (!d) return sum
+                        let c = 0
+                        students.forEach(s => { const v = attendanceByModule?.[m.id]?.[d]?.data?.[s.id]; if (v === 1) c += 1 })
+                        return sum + c
+                      }, 0)
+                      return (
+                        <React.Fragment key={`totals-${m.id}`}>
+                          {perDateTotals}
+                          <td className="border p-2 font-bold text-center border-r-4 border-black">{moduleGrandTotal}</td>
+                        </React.Fragment>
+                      )
+                    })}
+                    {datesSlotsByModule.has('__unassigned__') && (
+                      (datesSlotsByModule.get('__unassigned__').dates || []).map((d, idx) => {
+                        if (!d) return <td key={`tot-unassigned-${idx}`} className="border p-2" />
+                        let count = 0
+                        students.forEach(s => { const v = attendanceByModule?.['__unassigned__']?.[d]?.data?.[s.id]; if (v === 1) count += 1 })
+                        return <td key={`tot-unassigned-${idx}`} className="border p-2 font-bold text-center">{count}</td>
+                      })
+                    )}
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </CardContent>

@@ -162,7 +162,7 @@ const findColumnIndex = (headers, possibleNames) => {
   return -1
 }
 
-export const exportToExcel = (sheetName, students, modules = [], attendanceByModule = {}) => {
+export const exportToExcel = (sheetName, students, modules = [], attendanceByModule = {}, attendanceData = {}) => {
   // Helper: format date as dd-MMM
   const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
   const fmtDate = (dateStr) => {
@@ -191,11 +191,19 @@ export const exportToExcel = (sheetName, students, modules = [], attendanceByMod
 
   // Build date slots per module (pad to dayCount)
   const datesSlotsByModule = new Map()
+  // Gather special dates (day-wide) so they can be injected into module blocks
+  const specialDates = Object.keys(attendanceData || {}).filter(d => attendanceData[d]?.type === 'special').sort()
+
   modulesForExport.forEach(m => {
     const planned = typeof m.dayCount === 'number' ? m.dayCount : 0
     const modDates = Object.keys((attendanceByModule?.[m.id]) || {}).sort()
     const slots = planned
-    const ordered = modDates.slice(0, slots)
+    let ordered = modDates.slice(0, slots)
+    for (const d of specialDates) {
+      if (ordered.length >= slots) break
+      if (!ordered.includes(d)) ordered.push(d)
+    }
+    ordered = ordered.sort()
     while (ordered.length < slots) ordered.push(null)
     datesSlotsByModule.set(m.id, { slots, dates: ordered })
   })
@@ -258,7 +266,8 @@ export const exportToExcel = (sheetName, students, modules = [], attendanceByMod
         if (!d) { row.push(''); continue }
         const status = attendanceByModule?.[m.id]?.[d]?.data?.[student.id]
         if (status === 1) presentCount += 1
-        row.push(status === 1 ? '✓' : status === 0 ? '✗' : '−')
+        // Use numeric values for export: 1 (present), 0 (absent), '' (no data / special day)
+        row.push(status === 1 ? 1 : status === 0 ? 0 : '')
       }
       // Per-student module total
       row.push(presentCount)
@@ -267,7 +276,7 @@ export const exportToExcel = (sheetName, students, modules = [], attendanceByMod
       const block = datesSlotsByModule.get('__unassigned__')
       for (const d of block.dates) {
         const status = attendanceByModule?.['__unassigned__']?.[d]?.data?.[student.id]
-        row.push(status === 1 ? '✓' : status === 0 ? '✗' : '−')
+        row.push(status === 1 ? 1 : status === 0 ? 0 : '')
       }
     }
     return row
