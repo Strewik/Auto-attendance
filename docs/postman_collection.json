@@ -1,0 +1,101 @@
+{
+  "info": {
+    "name": "Auto Attendance API",
+    "_postman_id": "e3b31600-0000-4000-9000-000000000000",
+    "description": "Postman collection for Auto Attendance API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Groups",
+      "item": [
+        {
+          "name": "List groups",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/groups" }
+        },
+        {
+          "name": "Create group",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Group A\",\n  \"description\": \"Optional description\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/groups"
+          }
+        },
+        {
+          "name": "Get group",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/groups/:id" }
+        },
+        {
+          "name": "Update group",
+          "request": {
+            "method": "PATCH",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Updated\"\n}" },
+            "url": "{{baseUrl}}/api/v1/groups/:id"
+          }
+        },
+        {
+          "name": "Delete group",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/groups/:id" }
+        }
+      ]
+    },
+    {
+      "name": "Members",
+      "item": [
+        { "name": "List members", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/members" } },
+        { "name": "Create member", "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"firstName\": \"Jane\",\n  \"lastName\": \"Doe\"\n}" }, "url": "{{baseUrl}}/api/v1/members" } },
+        { "name": "Get member", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/members/:id" } },
+        { "name": "Update member", "request": { "method": "PATCH", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"email\": \"jane@example.com\"\n}" }, "url": "{{baseUrl}}/api/v1/members/:id" } },
+        { "name": "Delete member", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/members/:id" } }
+      ]
+    },
+    {
+      "name": "Sheets",
+      "item": [
+        { "name": "List sheets", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/sheets" } },
+        { "name": "Create sheet", "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"scheduledFor\": \"2025-01-01T09:00:00.000Z\"\n}" }, "url": "{{baseUrl}}/api/v1/sheets" } },
+        { "name": "Get sheet", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/sheets/:id" } },
+        { "name": "Update sheet", "request": { "method": "PATCH", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Updated title\"\n}" }, "url": "{{baseUrl}}/api/v1/sheets/:id" } },
+        { "name": "Delete sheet", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/sheets/:id" } },
+        { "name": "Get attendance", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/sheets/:id/attendance" } },
+        { "name": "Bulk upsert attendance", "request": { "method": "PUT", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"records\": []\n}" }, "url": "{{baseUrl}}/api/v1/sheets/:id/attendance" } },
+        { "name": "Patch member attendance", "request": { "method": "PATCH", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"status\": \"present\"\n}" }, "url": "{{baseUrl}}/api/v1/sheets/:sheetId/attendance/:memberId" } },
+        { "name": "Export CSV", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/sheets/:id/export.csv" } }
+      ]
+    },
+    {
+      "name": "Frontend",
+      "item": [
+        { "name": "FE create sheet", "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Class A\",\n  \"students\": [{ \"id\": \"1\", \"firstName\": \"John\", \"lastName\": \"Doe\" }],\n  \"modules\": [{ \"id\": \"m1\", \"name\": \"Module 1\", \"dayCount\": 10 }]\n}" }, "url": "{{baseUrl}}/api/v1/fe/sheets" } },
+        { "name": "FE get sheet", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/fe/sheets/:name" } },
+        { "name": "FE delete sheet", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/fe/sheets/:name" } },
+        { "name": "FE put day attendance", "request": { "method": "PUT", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"data\": { \"1\": 1, \"2\": 0 },\n  \"moduleId\": \"m1\"\n}" }, "url": "{{baseUrl}}/api/v1/fe/sheets/:name/dates/:date/attendance" } },
+        { "name": "FE clear day", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/fe/sheets/:name/dates/:date/attendance?moduleId=m1" } },
+        { "name": "FE set special", "request": { "method": "PATCH", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"type\": \"holiday\"\n}" }, "url": "{{baseUrl}}/api/v1/fe/sheets/:name/dates/:date/special" } },
+        { "name": "FE patch student", "request": { "method": "PATCH", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"status\": 1,\n  \"moduleId\": \"m1\"\n}" }, "url": "{{baseUrl}}/api/v1/fe/sheets/:name/dates/:date/students/:studentId" } },
+        { "name": "FE update modules", "request": { "method": "PATCH", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"modules\": [{ \"id\": \"m1\", \"name\": \"Module 1\", \"dayCount\": 12 }]\n}" }, "url": "{{baseUrl}}/api/v1/fe/sheets/:name/modules" } }
+      ]
+    }
+  ],
+  "event": [],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000" }
+  ]
+}

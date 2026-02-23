@@ -1,0 +1,17 @@
+{
+  "name": "auto-attendance",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "api",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm:dev:api\" \"npm:dev:frontend\"",
+    "dev:api": "npm --prefix api run dev",
+    "dev:frontend": "npm --prefix frontend run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.1"
+  }
+}

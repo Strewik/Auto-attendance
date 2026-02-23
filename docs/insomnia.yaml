@@ -1,0 +1,395 @@
+_type: export
+__export_format: 4
+__export_date: 2025-09-23T21:33:00.000Z
+__export_source: insomnia.desktop.app:v2024.1.0
+resources:
+  - _id: wrk_auto_attendance
+    parentId: null
+    modified: 0
+    created: 0
+    name: Auto Attendance
+    description: "Insomnia workspace for Auto Attendance API"
+    scope: collection
+    _type: workspace
+
+  - _id: env_base
+    parentId: wrk_auto_attendance
+    modified: 0
+    created: 0
+    name: Base Environment
+    data:
+      baseUrl: http://localhost:4000
+    dataPropertyOrder:
+      &order
+      - baseUrl
+    color: null
+    isPrivate: false
+    metaSortKey: 0
+    _type: environment
+
+  - _id: fld_health
+    parentId: wrk_auto_attendance
+    modified: 0
+    created: 0
+    name: Health
+    _type: request_group
+
+  - _id: req_health
+    parentId: fld_health
+    modified: 0
+    created: 0
+    url: "{{ _.baseUrl }}/health"
+    name: GET /health
+    method: GET
+    body: {}
+    parameters: []
+    headers: []
+    authentication: {}
+    metaSortKey: 0
+    _type: request
+
+  - _id: fld_groups
+    parentId: wrk_auto_attendance
+    modified: 0
+    created: 0
+    name: Groups
+    _type: request_group
+
+  - _id: req_groups_list
+    parentId: fld_groups
+    modified: 0
+    created: 0
+    url: "{{ _.baseUrl }}/api/v1/groups"
+    name: List groups
+    method: GET
+    body: {}
+    parameters: []
+    headers: []
+    authentication: {}
+    _type: request
+
+  - _id: req_groups_create
+    parentId: fld_groups
+    url: "{{ _.baseUrl }}/api/v1/groups"
+    name: Create group
+    method: POST
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "name": "Group A",
+          "description": "Optional description"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_groups_get
+    parentId: fld_groups
+    url: "{{ _.baseUrl }}/api/v1/groups/{{ id }}"
+    name: Get group
+    method: GET
+    body: {}
+    parameters: []
+    headers: []
+    _type: request
+
+  - _id: req_groups_update
+    parentId: fld_groups
+    url: "{{ _.baseUrl }}/api/v1/groups/{{ id }}"
+    name: Update group
+    method: PATCH
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "name": "Updated"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_groups_delete
+    parentId: fld_groups
+    url: "{{ _.baseUrl }}/api/v1/groups/{{ id }}"
+    name: Delete group
+    method: DELETE
+    body: {}
+    parameters: []
+    headers: []
+    _type: request
+
+  - _id: fld_members
+    parentId: wrk_auto_attendance
+    name: Members
+    _type: request_group
+
+  - _id: req_members_list
+    parentId: fld_members
+    url: "{{ _.baseUrl }}/api/v1/members"
+    name: List members
+    method: GET
+    _type: request
+
+  - _id: req_members_create
+    parentId: fld_members
+    url: "{{ _.baseUrl }}/api/v1/members"
+    name: Create member
+    method: POST
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "firstName": "Jane",
+          "lastName": "Doe"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_members_get
+    parentId: fld_members
+    url: "{{ _.baseUrl }}/api/v1/members/{{ id }}"
+    name: Get member
+    method: GET
+    _type: request
+
+  - _id: req_members_update
+    parentId: fld_members
+    url: "{{ _.baseUrl }}/api/v1/members/{{ id }}"
+    name: Update member
+    method: PATCH
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "email": "jane@example.com"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_members_delete
+    parentId: fld_members
+    url: "{{ _.baseUrl }}/api/v1/members/{{ id }}"
+    name: Delete member
+    method: DELETE
+    _type: request
+
+  - _id: fld_sheets
+    parentId: wrk_auto_attendance
+    name: Sheets
+    _type: request_group
+
+  - _id: req_sheets_list
+    parentId: fld_sheets
+    url: "{{ _.baseUrl }}/api/v1/sheets"
+    name: List sheets
+    method: GET
+    _type: request
+
+  - _id: req_sheets_create
+    parentId: fld_sheets
+    url: "{{ _.baseUrl }}/api/v1/sheets"
+    name: Create sheet
+    method: POST
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "scheduledFor": "2025-01-01T09:00:00.000Z"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_sheets_get
+    parentId: fld_sheets
+    url: "{{ _.baseUrl }}/api/v1/sheets/{{ id }}"
+    name: Get sheet
+    method: GET
+    _type: request
+
+  - _id: req_sheets_update
+    parentId: fld_sheets
+    url: "{{ _.baseUrl }}/api/v1/sheets/{{ id }}"
+    name: Update sheet
+    method: PATCH
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "title": "Updated title"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_sheets_delete
+    parentId: fld_sheets
+    url: "{{ _.baseUrl }}/api/v1/sheets/{{ id }}"
+    name: Delete sheet
+    method: DELETE
+    _type: request
+
+  - _id: req_attendance_get
+    parentId: fld_sheets
+    url: "{{ _.baseUrl }}/api/v1/sheets/{{ id }}/attendance"
+    name: Get attendance
+    method: GET
+    _type: request
+
+  - _id: req_attendance_bulk
+    parentId: fld_sheets
+    url: "{{ _.baseUrl }}/api/v1/sheets/{{ id }}/attendance"
+    name: Bulk upsert attendance
+    method: PUT
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "records": []
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_attendance_patch
+    parentId: fld_sheets
+    url: "{{ _.baseUrl }}/api/v1/sheets/{{ sheetId }}/attendance/{{ memberId }}"
+    name: Patch member attendance
+    method: PATCH
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "status": "present"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_export_csv
+    parentId: fld_sheets
+    url: "{{ _.baseUrl }}/api/v1/sheets/{{ id }}/export.csv"
+    name: Export CSV
+    method: GET
+    _type: request
+
+  - _id: fld_fe
+    parentId: wrk_auto_attendance
+    name: Frontend
+    _type: request_group
+
+  - _id: req_fe_create
+    parentId: fld_fe
+    url: "{{ _.baseUrl }}/api/v1/fe/sheets"
+    name: FE create sheet
+    method: POST
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "name": "Class A",
+          "students": [{ "id": "1", "firstName": "John", "lastName": "Doe" }],
+          "modules": [{ "id": "m1", "name": "Module 1", "dayCount": 10 }]
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_fe_get
+    parentId: fld_fe
+    url: "{{ _.baseUrl }}/api/v1/fe/sheets/{{ name }}"
+    name: FE get sheet
+    method: GET
+    _type: request
+
+  - _id: req_fe_delete
+    parentId: fld_fe
+    url: "{{ _.baseUrl }}/api/v1/fe/sheets/{{ name }}"
+    name: FE delete sheet
+    method: DELETE
+    _type: request
+
+  - _id: req_fe_put_att
+    parentId: fld_fe
+    url: "{{ _.baseUrl }}/api/v1/fe/sheets/{{ name }}/dates/{{ date }}/attendance"
+    name: FE put day attendance
+    method: PUT
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "data": { "1": 1, "2": 0 },
+          "moduleId": "m1"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_fe_clear_day
+    parentId: fld_fe
+    url: "{{ _.baseUrl }}/api/v1/fe/sheets/{{ name }}/dates/{{ date }}/attendance?moduleId=m1"
+    name: FE clear day
+    method: DELETE
+    _type: request
+
+  - _id: req_fe_special
+    parentId: fld_fe
+    url: "{{ _.baseUrl }}/api/v1/fe/sheets/{{ name }}/dates/{{ date }}/special"
+    name: FE set special
+    method: PATCH
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "type": "holiday"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_fe_patch_student
+    parentId: fld_fe
+    url: "{{ _.baseUrl }}/api/v1/fe/sheets/{{ name }}/dates/{{ date }}/students/{{ studentId }}"
+    name: FE patch student
+    method: PATCH
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "status": 1,
+          "moduleId": "m1"
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request
+
+  - _id: req_fe_update_modules
+    parentId: fld_fe
+    url: "{{ _.baseUrl }}/api/v1/fe/sheets/{{ name }}/modules"
+    name: FE update modules
+    method: PATCH
+    body:
+      mimeType: application/json
+      text: |-
+        {
+          "modules": [{ "id": "m1", "name": "Module 1", "dayCount": 12 }]
+        }
+    headers:
+      - name: Content-Type
+        value: application/json
+    _type: request

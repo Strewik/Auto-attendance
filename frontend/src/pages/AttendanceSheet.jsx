@@ -14,7 +14,8 @@ import {
   UserX,
   AlertTriangle,
   Coffee,
-  MapPin
+  MapPin,
+  Trash2
 } from 'lucide-react'
 import { format, startOfWeek, startOfMonth, endOfMonth, addDays, eachDayOfInterval } from 'date-fns'
 import { toast } from 'react-hot-toast'
@@ -35,6 +36,7 @@ const AttendanceSheet = () => {
     markSpecialDay,
     processCSVAttendance,
     updateModulesForCurrentSheet,
+    clearAttendanceForDate,
   } = useAttendanceStore()
 
   const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'))
@@ -141,13 +143,24 @@ const AttendanceSheet = () => {
   }
 
   const markNoClass = () => {
-    markSpecialDay(selectedDate, 'no-class')
+    markSpecialDay(selectedDate, 'no-class', selectedModuleId)
     toast.success('Day marked as no class')
   }
 
   const markHoliday = () => {
-    markSpecialDay(selectedDate, 'holiday')
+    markSpecialDay(selectedDate, 'holiday', selectedModuleId)
     toast.success('Day marked as holiday')
+  }
+
+  const handleClearDay = async () => {
+    const confirmed = window.confirm(`Are you sure you want to clear attendance for ${selectedDate}?`)
+    if (!confirmed) return
+    try {
+      await clearAttendanceForDate(selectedDate, selectedModuleId)
+      toast.success(`Cleared attendance for ${selectedDate}${selectedModuleId ? ' (module)' : ''}`)
+    } catch (e) {
+      toast.error(`Failed to clear attendance: ${e?.message || 'Unknown error'}`)
+    }
   }
 
   const getAttendanceStats = () => {
@@ -376,6 +389,10 @@ const AttendanceSheet = () => {
                 <MapPin className="h-4 w-4 mr-2" />
                 Holiday
               </Button>
+              <Button variant="outline" className="text-destructive" onClick={handleClearDay}>
+                <Trash2 className="h-4 w-4 mr-2" />
+                Clear Day
+              </Button>
               <Button variant={managing ? 'default' : 'outline'} onClick={() => setManaging(!managing)}>
                 {managing ? 'Close Manager' : 'Manage Modules'}
               </Button>
@@ -593,9 +610,27 @@ const AttendanceSheet = () => {
                   <tr>
                     {modulesForRender.map(m => (
                       <React.Fragment key={`hdr-${m.id}`}>
-                        {(datesSlotsByModule.get(m.id)?.dates || []).map((d, idx) => (
-                          <th key={`${m.id}-${idx}`} className="border p-2 text-xs">{d ? format(new Date(d), 'dd-MMM') : '—'}</th>
-                        ))}
+                        {(datesSlotsByModule.get(m.id)?.dates || []).map((d, idx) => {
+                          const modCell = attendanceByModule?.[m.id]?.[d];
+                          const isModSpecial = d && modCell?.type === 'special';
+                          const specialType = isModSpecial ? modCell?.specialType : undefined;
+                          return (
+                            <th key={`${m.id}-${idx}`} className="border p-2 text-xs">
+                              {d ? (
+                                <div className="flex items-center justify-center space-x-1">
+                                  <span>{format(new Date(d), 'dd-MMM')}</span>
+                                  {isModSpecial && (
+                                    specialType === 'holiday' ? (
+                                      <MapPin className="h-3 w-3 text-amber-600" />
+                                    ) : (
+                                      <Coffee className="h-3 w-3 text-pink-600" />
+                                    )
+                                  )}
+                                </div>
+                              ) : '—'}
+                            </th>
+                          )
+                        })}
                         <th className="border p-2 text-xs font-semibold border-r-4 border-black">Total</th>
                       </React.Fragment>
                     ))}
@@ -618,12 +653,13 @@ const AttendanceSheet = () => {
                         let presentCount = 0
                         const dateCells = dates.map((d, idx) => {
                           if (!d) return <td key={`${student.id}-${m.id}-${idx}`} className="border p-2">—</td>
-                          const isSpecial = attendanceData?.[d]?.type === 'special'
+                          const modCell = attendanceByModule?.[m.id]?.[d]
+                          const isSpecial = modCell?.type === 'special'
                           if (isSpecial) {
                             return (
                               <td key={`${student.id}-${m.id}-${idx}`} className="border p-2 text-center">
                                 <div className={`w-6 h-6 rounded-full mx-auto flex items-center justify-center text-xs font-medium special-day`}>
-                                  {attendanceData[d].specialType === 'holiday' ? <MapPin className="h-3 w-3" /> : <Coffee className="h-3 w-3" />}
+                                  {modCell?.specialType === 'holiday' ? <MapPin className="h-3 w-3" /> : <Coffee className="h-3 w-3" />}
                                 </div>
                               </td>
                             )
@@ -652,12 +688,13 @@ const AttendanceSheet = () => {
                       })}
                       {datesSlotsByModule.has('__unassigned__') && (
                         (datesSlotsByModule.get('__unassigned__').dates || []).map((d, idx) => {
-                        const isSpecial = attendanceData?.[d]?.type === 'special'
+                        const modCell = attendanceByModule?.['__unassigned__']?.[d]
+                        const isSpecial = modCell?.type === 'special'
                           if (isSpecial) {
                             return (
                               <td key={`${student.id}-unassigned-${idx}`} className="border p-2 text-center">
                                 <div className={`w-6 h-6 rounded-full mx-auto flex items-center justify-center text-xs font-medium special-day`}>
-                                  {attendanceData[d].specialType === 'holiday' ? <MapPin className="h-3 w-3" /> : <Coffee className="h-3 w-3" />}
+                                  {modCell?.specialType === 'holiday' ? <MapPin className="h-3 w-3" /> : <Coffee className="h-3 w-3" />}
                                 </div>
                               </td>
                             )

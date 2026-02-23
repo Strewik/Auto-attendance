@@ -173,6 +173,32 @@ export const exportToExcel = (sheetName, students, modules = [], attendanceByMod
     return `${dd}-${mmm}`
   }
 
+  // Excel imposes a hard 31-character limit and disallows certain characters in sheet tab names.
+  // Sanitize the in-workbook sheet tab name, but keep the original name for the downloaded filename.
+  const sanitizeExcelSheetTabName = (name) => {
+    if (typeof name !== 'string') return 'Sheet1'
+    // Remove invalid characters : \ / ? * [ ]
+    let cleaned = name.replace(/[:\\\/\?\*\[\]]/g, ' ')
+    // Trim and collapse spaces
+    cleaned = cleaned.trim().replace(/\s{2,}/g, ' ')
+    // Excel does not allow names to begin or end with single quote
+    cleaned = cleaned.replace(/^'+|'+$/g, '')
+    if (cleaned.length === 0) cleaned = 'Sheet1'
+    // Enforce 31-character hard limit for tab names
+    if (cleaned.length > 31) cleaned = cleaned.slice(0, 31)
+    return cleaned
+  }
+
+  // Create a safe filename for the downloaded file (avoid OS-invalid characters)
+  const sanitizeFilename = (name) => {
+    if (typeof name !== 'string') return 'attendance'
+    // Replace characters invalid on common filesystems
+    return name.replace(/[\\\/:\*\?"<>\|]/g, '_').trim() || 'attendance'
+  }
+
+  const tabName = sanitizeExcelSheetTabName(sheetName)
+  const fileBase = sanitizeFilename(sheetName)
+
   // Build modulesForExport similar to the table view
   const moduleKeys = Object.keys(attendanceByModule || {})
   let modulesForExport = []
@@ -372,8 +398,8 @@ let mergeColPtr = 4
 
   // Create workbook and save
   const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, sheetName)
-  XLSX.writeFile(wb, `${sheetName}_attendance.xlsx`)
+  XLSX.utils.book_append_sheet(wb, ws, tabName)
+  XLSX.writeFile(wb, `${fileBase}_attendance.xlsx`)
 }
 
 export const validateStudentData = (students) => {

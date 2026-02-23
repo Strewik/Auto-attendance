@@ -8,7 +8,7 @@ import { logBody } from "../middleware/logBody";
 const router = Router();
 
 const createBody = z.object({
-  name: z.string().min(1).max(200),
+  name: z.string().min(1),
   students: z
     .array(
       z.object({
@@ -45,9 +45,16 @@ router.put(
   asyncHandler(ctrl.putDayAttendance)
 );
 
+const clearQuery = z.object({ moduleId: z.string().min(1).optional() });
+router.delete(
+  "/sheets/:name/dates/:date/attendance",
+  validate({ params: nameParam.merge(dateParam), query: clearQuery }),
+  asyncHandler(ctrl.clearDay)
+);
+
 router.patch(
   "/sheets/:name/dates/:date/special",
-  validate({ params: nameParam.merge(dateParam), body: z.object({ type: z.enum(["holiday", "no-class"]) }) }),
+  validate({ params: nameParam.merge(dateParam), body: z.object({ type: z.enum(["holiday", "no-class"]), moduleId: z.string().min(1).optional() }) }),
   asyncHandler(ctrl.setSpecial)
 );
 

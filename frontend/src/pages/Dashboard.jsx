@@ -9,9 +9,12 @@ import { toast } from 'react-hot-toast'
 import anime from 'animejs'
 
 const Dashboard = () => {
-  const { attendanceSheets, deleteSheet } = useAttendanceStore()
+  const { attendanceSheets, deleteSheet, loadAllSheetsFromServer } = useAttendanceStore()
 
   useEffect(() => {
+    // Hydrate data from DB on mount
+    loadAllSheetsFromServer().catch(err => console.error('Failed to load sheets from server:', err))
+
     // Animate cards on mount
     anime({
       targets: '.sheet-card',
@@ -23,10 +26,15 @@ const Dashboard = () => {
     })
   }, [])
 
-  const handleDeleteSheet = (sheetName) => {
+  const handleDeleteSheet = async (sheetName) => {
     if (window.confirm(`Are you sure you want to delete "${sheetName}"?`)) {
-      deleteSheet(sheetName)
-      toast.success('Attendance sheet deleted successfully')
+      try {
+        await deleteSheet(sheetName)
+        await loadAllSheetsFromServer()
+        toast.success('Attendance sheet deleted successfully')
+      } catch (e) {
+        toast.error(`Failed to delete: ${e?.message || 'Unknown error'}`)
+      }
     }
   }
 

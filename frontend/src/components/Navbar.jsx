@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { Button } from './ui/Button'
-import { GraduationCap, Home, Plus } from 'lucide-react'
+import { Home, Plus } from 'lucide-react'
+import Logo from '../../images/Logo.png'
 
 const Navbar = () => {
   const location = useLocation()
@@ -11,8 +12,8 @@ const Navbar = () => {
         <div className="flex items-center justify-between h-16">
           <div className="flex items-center space-x-4">
             <Link to="/" className="flex items-center space-x-2">
-              <GraduationCap className="h-8 w-8 text-primary" />
-<span className="text-xl font-bold text-primary">Auto Attendance</span>
+              <img src={Logo} alt="Auto Attendance" className="h-20 w-20" />
+              {/* <span className="text-xl font-bold text-primary">Auto Attendance</span> */}
             </Link>
           </div>
           

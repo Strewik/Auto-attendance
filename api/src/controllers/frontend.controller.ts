@@ -7,6 +7,7 @@ import {
   setSpecialDay,
   patchStudentAttendance,
   updateGroupModules,
+  clearAttendanceByDate,
 } from "../services/frontend.service";
 import { logger } from "../utils/logger";
 
@@ -40,8 +41,8 @@ export async function putDayAttendance(req: Request, res: Response) {
 
 export async function setSpecial(req: Request, res: Response) {
   const { name, date } = req.params as any;
-  const { type } = req.body as { type: "holiday" | "no-class" };
-  await setSpecialDay(name, date, type);
+  const { type, moduleId } = req.body as { type: "holiday" | "no-class"; moduleId?: string };
+  await setSpecialDay(name, date, type, moduleId);
   res.json({ ok: true });
 }
 
@@ -57,5 +58,12 @@ export async function updateModules(req: Request, res: Response) {
   const { modules } = req.body as { modules: { id: string; name: string; dayCount: number }[] };
   const updated = await updateGroupModules(name, modules);
   res.json({ modules: updated });
+}
+
+export async function clearDay(req: Request, res: Response) {
+  const { name, date } = req.params as any;
+  const { moduleId } = req.query as any;
+  const out = await clearAttendanceByDate(name, date, moduleId);
+  res.json(out);
 }
 

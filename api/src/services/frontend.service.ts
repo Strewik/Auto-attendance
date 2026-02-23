@@ -70,8 +70,9 @@ export async function getFrontendSheetByName(name: string) {
     const moduleId = moduleTag ? moduleTag.split(":")[1] : "__unassigned__";
 
     if (special.special) {
-      // Special day overrides aggregated view for that date
-      attendanceData[dateStr] = { type: "special", specialType: special.type, data: {} };
+      // Record special state at module level only; do not override aggregated per-day view
+      (attendanceByModule[moduleId] ||= {});
+      attendanceByModule[moduleId][dateStr] = { type: "special", specialType: special.type, data: {} } as any;
       continue;
     }
 
@@ -86,14 +87,12 @@ export async function getFrontendSheetByName(name: string) {
     attendanceByModule[moduleId][dateStr] = { type: "regular", data: dayMap };
 
     // Update aggregated per-day view: present if present in any module session
-    if (attendanceData[dateStr]?.type !== 'special') {
-      const agg = attendanceData[dateStr] && attendanceData[dateStr].type === 'regular' ? (attendanceData[dateStr].data || {}) : {};
-      const combined: Record<string, number> = { ...agg };
-      for (const [sid, statusNum] of Object.entries(dayMap)) {
-        if (statusNum === 1) combined[sid] = 1; else if (combined[sid] !== 1) combined[sid] = 0;
-      }
-      attendanceData[dateStr] = { type: 'regular', data: combined };
+    const agg = attendanceData[dateStr] && attendanceData[dateStr].type === 'regular' ? (attendanceData[dateStr].data || {}) : {};
+    const combined: Record<string, number> = { ...agg };
+    for (const [sid, statusNum] of Object.entries(dayMap)) {
+      if (statusNum === 1) combined[sid] = 1; else if (combined[sid] !== 1) combined[sid] = 0;
     }
+    attendanceData[dateStr] = { type: 'regular', data: combined };
   }
 
   const students = members.map((m) => ({
@@ -182,13 +181,20 @@ export async function bulkSetAttendanceByDate(name: string, dateStr: string, dat
   return { ok: true };
 }
 
-export async function setSpecialDay(name: string, dateStr: string, type: "holiday" | "no-class") {
+export async function setSpecialDay(name: string, dateStr: string, type: "holiday" | "no-class", moduleId?: string) {
   const group = await Group.findOne({ name });
   if (!group) return null;
-  const sheet = await ensureSession(group._id, dateStr);
-  // Clear attendance
+  // Ensure we mark special at module granularity when moduleId is provided
+  const sheet = await ensureSession(group._id, dateStr, moduleId);
+  // Clear attendance for this session
   await AttendanceRecord.deleteMany({ sheet: sheet._id });
-  sheet.tags = ["special:" + type];
+  // Preserve module tag and attach special tag for this session only
+  const existingTags = Array.isArray(sheet.tags) ? sheet.tags : [];
+  const filtered = existingTags.filter((t) => !t.startsWith("special:"));
+  const nextTags = new Set(filtered);
+  nextTags.add("special:" + type);
+  if (moduleId) nextTags.add("module:" + moduleId);
+  sheet.tags = Array.from(nextTags);
   await sheet.save();
   return { ok: true };
 }
@@ -227,5 +233,38 @@ export async function updateGroupModules(name: string, modules: { id: string; na
   group.modules = (modules || []).map((m) => ({ id: String(m.id), name: String(m.name), dayCount: Math.max(0, Number(m.dayCount) || 0) }));
   await group.save();
   return group.modules || [];
+}
+
+export async function clearAttendanceByDate(name: string, dateStr: string, moduleId?: string) {
+  const group = await Group.findOne({ name });
+  if (!group) return { ok: false, deletedRecords: 0, deletedSessions: 0 } as any;
+
+  const date = dateOnlyToDate(dateStr);
+  const sessionQuery: any = { group: group._id, scheduledFor: date };
+  if (moduleId) sessionQuery.tags = { $in: ["module:" + moduleId] };
+
+  const sessions = await Sheet.find(sessionQuery);
+  if (!sessions.length) return { ok: true, deletedRecords: 0, deletedSessions: 0 } as any;
+
+  const sIds = sessions.map((s) => s._id);
+  const delRes = await AttendanceRecord.deleteMany({ sheet: { $in: sIds } });
+
+  let deletedSessions = 0;
+  for (const s of sessions) {
+    // Remove special tag(s) so that clearing can also remove special-day markers
+    const prevTags = Array.isArray(s.tags) ? s.tags : [];
+    const withoutSpecial = prevTags.filter((t) => !t.startsWith("special:"));
+    s.tags = withoutSpecial;
+    await s.save();
+
+    const remaining = await AttendanceRecord.countDocuments({ sheet: s._id });
+    // If no attendance remains, delete the session doc (regardless of module tag)
+    if (remaining === 0) {
+      await Sheet.deleteOne({ _id: s._id });
+      deletedSessions += 1;
+    }
+  }
+
+  return { ok: true, deletedRecords: (delRes as any).deletedCount || 0, deletedSessions } as any;
 }
 

@@ -1,0 +1,291 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Auto Attendance API",
+    "version": "1.0.0",
+    "description": "OpenAPI documentation for the Auto Attendance backend."
+  },
+  "servers": [
+    { "url": "http://localhost:4000", "description": "Local API" }
+  ],
+  "tags": [
+    { "name": "Health" },
+    { "name": "Groups" },
+    { "name": "Members" },
+    { "name": "Sheets" },
+    { "name": "Frontend" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Health check",
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "status": { "type": "string", "example": "ok" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "/api/v1/groups": {
+      "get": {
+        "tags": ["Groups"],
+        "summary": "List groups",
+        "parameters": [
+          { "$ref": "#/components/parameters/limit" },
+          { "$ref": "#/components/parameters/cursor" }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of groups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/Group" } },
+                    "nextCursor": { "type": "string", "nullable": true }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Groups"],
+        "summary": "Create group",
+        "requestBody": { "$ref": "#/components/requestBodies/GroupCreate" },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Group" } } } }
+        }
+      }
+    },
+    "/api/v1/groups/{id}": {
+      "get": {
+        "tags": ["Groups"],
+        "summary": "Get group by id",
+        "parameters": [ { "$ref": "#/components/parameters/id" } ],
+        "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Group" } } } }, "404": { "description": "Not Found" } }
+      },
+      "patch": {
+        "tags": ["Groups"],
+        "summary": "Update group",
+        "parameters": [ { "$ref": "#/components/parameters/id" } ],
+        "requestBody": { "$ref": "#/components/requestBodies/GroupUpdate" },
+        "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Group" } } } }, "404": { "description": "Not Found" } }
+      },
+      "delete": {
+        "tags": ["Groups"],
+        "summary": "Delete group",
+        "parameters": [ { "$ref": "#/components/parameters/id" } ],
+        "responses": { "204": { "description": "No Content" } }
+      }
+    },
+
+    "/api/v1/members": {
+      "get": {
+        "tags": ["Members"],
+        "summary": "List members",
+        "parameters": [
+          { "$ref": "#/components/parameters/limit" },
+          { "$ref": "#/components/parameters/cursor" },
+          { "name": "group", "in": "query", "schema": { "$ref": "#/components/schemas/ObjectIdString" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of members",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Member" } }, "nextCursor": { "type": "string", "nullable": true } } } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Members"],
+        "summary": "Create member",
+        "requestBody": { "$ref": "#/components/requestBodies/MemberCreate" },
+        "responses": { "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Member" } } } } }
+      }
+    },
+    "/api/v1/members/{id}": {
+      "get": { "tags": ["Members"], "summary": "Get member", "parameters": [ { "$ref": "#/components/parameters/id" } ], "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Member" } } } }, "404": { "description": "Not Found" } } },
+      "patch": { "tags": ["Members"], "summary": "Update member", "parameters": [ { "$ref": "#/components/parameters/id" } ], "requestBody": { "$ref": "#/components/requestBodies/MemberUpdate" }, "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Member" } } } }, "404": { "description": "Not Found" } } },
+      "delete": { "tags": ["Members"], "summary": "Delete member", "parameters": [ { "$ref": "#/components/parameters/id" } ], "responses": { "204": { "description": "No Content" } } }
+    },
+
+    "/api/v1/sheets": {
+      "get": {
+        "tags": ["Sheets"],
+        "summary": "List sheets",
+        "parameters": [
+          { "$ref": "#/components/parameters/limit" },
+          { "$ref": "#/components/parameters/cursor" },
+          { "name": "group", "in": "query", "schema": { "$ref": "#/components/schemas/ObjectIdString" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": { "200": { "description": "List of sheets", "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Sheet" } }, "nextCursor": { "type": "string", "nullable": true } } } } } } }
+      },
+      "post": {
+        "tags": ["Sheets"],
+        "summary": "Create sheet",
+        "requestBody": { "$ref": "#/components/requestBodies/SheetCreate" },
+        "responses": { "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Sheet" } } } } }
+      }
+    },
+    "/api/v1/sheets/{id}": {
+      "get": { "tags": ["Sheets"], "summary": "Get sheet", "parameters": [ { "$ref": "#/components/parameters/id" } ], "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Sheet" } } } }, "404": { "description": "Not Found" } } },
+      "patch": { "tags": ["Sheets"], "summary": "Update sheet", "parameters": [ { "$ref": "#/components/parameters/id" } ], "requestBody": { "$ref": "#/components/requestBodies/SheetUpdate" }, "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Sheet" } } } }, "404": { "description": "Not Found" } } },
+      "delete": { "tags": ["Sheets"], "summary": "Delete sheet", "parameters": [ { "$ref": "#/components/parameters/id" } ], "responses": { "204": { "description": "No Content" } } }
+    },
+    "/api/v1/sheets/{id}/attendance": {
+      "get": {
+        "tags": ["Sheets"],
+        "summary": "Get attendance rows for a sheet",
+        "parameters": [ { "$ref": "#/components/parameters/id" } ],
+        "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "type": "object", "additionalProperties": true } } } } } } } }
+      },
+      "put": {
+        "tags": ["Sheets"],
+        "summary": "Bulk upsert attendance for sheet",
+        "parameters": [ { "$ref": "#/components/parameters/id" } ],
+        "requestBody": { "$ref": "#/components/requestBodies/AttendanceBulkUpsert" },
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/v1/sheets/{sheetId}/attendance/{memberId}": {
+      "patch": {
+        "tags": ["Sheets"],
+        "summary": "Patch attendance for member",
+        "parameters": [
+          { "name": "sheetId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/ObjectIdString" } },
+          { "name": "memberId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/ObjectIdString" } }
+        ],
+        "requestBody": { "$ref": "#/components/requestBodies/AttendancePatch" },
+        "responses": { "200": { "description": "OK" }, "404": { "description": "Not Found" } }
+      }
+    },
+    "/api/v1/sheets/{id}/export.csv": {
+      "get": {
+        "tags": ["Sheets"],
+        "summary": "Export attendance as CSV",
+        "parameters": [ { "$ref": "#/components/parameters/id" } ],
+        "responses": { "200": { "description": "CSV stream", "content": { "text/csv": {} } } }
+      }
+    },
+
+    "/api/v1/fe/sheets": {
+      "post": {
+        "tags": ["Frontend"],
+        "summary": "Create a sheet by name with students & modules",
+        "requestBody": { "$ref": "#/components/requestBodies/FeCreateSheet" },
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/api/v1/fe/sheets/{name}": {
+      "get": { "tags": ["Frontend"], "summary": "Get sheet by name", "parameters": [ { "$ref": "#/components/parameters/name" } ], "responses": { "200": { "description": "OK" }, "404": { "description": "Not Found" } } },
+      "delete": { "tags": ["Frontend"], "summary": "Delete sheet by name", "parameters": [ { "$ref": "#/components/parameters/name" } ], "responses": { "204": { "description": "No Content" } } }
+    },
+    "/api/v1/fe/sheets/{name}/dates/{date}/attendance": {
+      "put": {
+        "tags": ["Frontend"],
+        "summary": "Set attendance for a date (0/1 per student)",
+        "parameters": [ { "$ref": "#/components/parameters/name" }, { "$ref": "#/components/parameters/date" } ],
+        "requestBody": { "$ref": "#/components/requestBodies/FePutDayAttendance" },
+        "responses": { "200": { "description": "OK" } }
+      },
+      "delete": {
+        "tags": ["Frontend"],
+        "summary": "Clear attendance for a date (optionally for a module)",
+        "parameters": [ { "$ref": "#/components/parameters/name" }, { "$ref": "#/components/parameters/date" }, { "$ref": "#/components/parameters/moduleIdQuery" } ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/v1/fe/sheets/{name}/dates/{date}/special": {
+      "patch": { "tags": ["Frontend"], "summary": "Mark day as holiday or no-class", "parameters": [ { "$ref": "#/components/parameters/name" }, { "$ref": "#/components/parameters/date" } ], "requestBody": { "$ref": "#/components/requestBodies/FeSpecialDay" }, "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/fe/sheets/{name}/dates/{date}/students/{studentId}": {
+      "patch": {
+        "tags": ["Frontend"],
+        "summary": "Patch a student's attendance for a date",
+        "parameters": [
+          { "$ref": "#/components/parameters/name" },
+          { "$ref": "#/components/parameters/date" },
+          { "name": "studentId", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1 } }
+        ],
+        "requestBody": { "$ref": "#/components/requestBodies/FePatchStudent" },
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/v1/fe/sheets/{name}/modules": {
+      "patch": {
+        "tags": ["Frontend"],
+        "summary": "Update modules for a sheet",
+        "parameters": [ { "$ref": "#/components/parameters/name" } ],
+        "requestBody": { "$ref": "#/components/requestBodies/FeUpdateModules" },
+        "responses": { "200": { "description": "OK" } }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "id": { "name": "id", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/ObjectIdString" } },
+      "name": { "name": "name", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1 } },
+      "date": { "name": "date", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } },
+      "moduleIdQuery": { "name": "moduleId", "in": "query", "required": false, "schema": { "type": "string", "minLength": 1 } },
+      "limit": { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 } },
+      "cursor": { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string" } }
+    },
+    "requestBodies": {
+      "GroupCreate": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupCreate" } } } },
+      "GroupUpdate": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GroupUpdate" } } } },
+      "MemberCreate": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberCreate" } } } },
+      "MemberUpdate": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberUpdate" } } } },
+      "SheetCreate": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SheetCreate" } } } },
+      "SheetUpdate": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SheetUpdate" } } } },
+      "AttendanceBulkUpsert": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttendanceBulkUpsertBody" } } } },
+      "AttendancePatch": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttendancePatchBody" } } } },
+      "FeCreateSheet": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeCreateSheetBody" } } } },
+      "FePutDayAttendance": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FePutDayAttendanceBody" } } } },
+      "FeSpecialDay": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeSpecialDayBody" } } } },
+      "FePatchStudent": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FePatchStudentBody" } } } },
+      "FeUpdateModules": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeUpdateModulesBody" } } } }
+    },
+    "schemas": {
+      "ObjectIdString": { "type": "string", "pattern": "^[0-9a-fA-F]{24}$", "example": "64b7db2e7c8a9c0012ab34cd" },
+
+      "Group": { "type": "object", "additionalProperties": true, "properties": { "_id": { "$ref": "#/components/schemas/ObjectIdString" }, "name": { "type": "string" }, "description": { "type": "string", "nullable": true } } },
+      "GroupCreate": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "maxLength": 200 }, "description": { "type": "string", "maxLength": 1000 } } },
+      "GroupUpdate": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 }, "description": { "type": "string", "nullable": true, "maxLength": 1000 } } },
+
+      "Member": { "type": "object", "additionalProperties": true, "properties": { "_id": { "$ref": "#/components/schemas/ObjectIdString" }, "group": { "$ref": "#/components/schemas/ObjectIdString" }, "externalId": { "type": "string" }, "firstName": { "type": "string" }, "lastName": { "type": "string" }, "email": { "type": "string", "format": "email" }, "phone": { "type": "string" } } },
+      "MemberCreate": { "type": "object", "required": ["firstName", "lastName"], "properties": { "group": { "$ref": "#/components/schemas/ObjectIdString" }, "externalId": { "type": "string", "maxLength": 200 }, "firstName": { "type": "string", "maxLength": 200 }, "lastName": { "type": "string", "maxLength": 200 }, "email": { "type": "string", "format": "email" }, "phone": { "type": "string", "minLength": 5, "maxLength": 50 } } },
+      "MemberUpdate": { "type": "object", "properties": { "group": { "$ref": "#/components/schemas/ObjectIdString" }, "externalId": { "type": "string", "maxLength": 200, "nullable": true }, "firstName": { "type": "string", "maxLength": 200 }, "lastName": { "type": "string", "maxLength": 200 }, "email": { "type": "string", "format": "email", "nullable": true }, "phone": { "type": "string", "minLength": 5, "maxLength": 50, "nullable": true } } },
+
+      "Sheet": { "type": "object", "additionalProperties": true, "properties": { "_id": { "$ref": "#/components/schemas/ObjectIdString" }, "title": { "type": "string" }, "group": { "$ref": "#/components/schemas/ObjectIdString" }, "scheduledFor": { "type": "string", "format": "date-time" }, "createdBy": { "type": "string" }, "tags": { "type": "array", "items": { "type": "string" } }, "notes": { "type": "string" }, "locked": { "type": "boolean" } } },
+      "SheetCreate": { "type": "object", "required": ["scheduledFor"], "properties": { "title": { "type": "string", "maxLength": 200 }, "group": { "$ref": "#/components/schemas/ObjectIdString" }, "scheduledFor": { "type": "string", "format": "date-time" }, "createdBy": { "type": "string", "maxLength": 200 }, "tags": { "type": "array", "items": { "type": "string", "maxLength": 100 } }, "notes": { "type": "string", "maxLength": 2000 }, "locked": { "type": "boolean" }, "initialRecords": { "type": "array", "items": { "$ref": "#/components/schemas/AttendanceRecord" } } } },
+      "SheetUpdate": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200, "nullable": true }, "group": { "$ref": "#/components/schemas/ObjectIdString" }, "scheduledFor": { "type": "string", "format": "date-time" }, "createdBy": { "type": "string", "maxLength": 200, "nullable": true }, "tags": { "type": "array", "items": { "type": "string", "maxLength": 100 } }, "notes": { "type": "string", "maxLength": 2000, "nullable": true }, "locked": { "type": "boolean" } } },
+
+      "AttendanceRecord": { "type": "object", "properties": { "member": { "$ref": "#/components/schemas/ObjectIdString" }, "status": { "type": "string", "enum": ["present", "absent", "late", "excused"] }, "checkInAt": { "type": "string", "format": "date-time" }, "notes": { "type": "string" }, "updatedBy": { "type": "string" } } },
+      "AttendanceBulkUpsertBody": { "type": "object", "required": ["records"], "properties": { "records": { "type": "array", "items": { "$ref": "#/components/schemas/AttendanceRecord" } } } },
+      "AttendancePatchBody": { "type": "object", "properties": { "status": { "type": "string", "enum": ["present", "absent", "late", "excused"] }, "checkInAt": { "type": "string", "format": "date-time", "nullable": true }, "notes": { "type": "string", "nullable": true }, "updatedBy": { "type": "string" } } },
+
+      "FeStudent": { "type": "object", "required": ["id", "firstName", "lastName"], "properties": { "id": { "type": "string" }, "firstName": { "type": "string", "maxLength": 200 }, "lastName": { "type": "string", "maxLength": 200 }, "email": { "type": "string", "format": "email" }, "phoneNumber": { "type": "string" } } },
+      "FeModule": { "type": "object", "required": ["id", "name", "dayCount"], "properties": { "id": { "type": "string" }, "name": { "type": "string", "maxLength": 200 }, "dayCount": { "type": "integer", "minimum": 0 } } },
+      "FeCreateSheetBody": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" }, "students": { "type": "array", "items": { "$ref": "#/components/schemas/FeStudent" } }, "modules": { "type": "array", "items": { "$ref": "#/components/schemas/FeModule" } } } },
+      "FePutDayAttendanceBody": { "type": "object", "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 1 } }, "moduleId": { "type": "string" } } },
+"FeSpecialDayBody": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string", "enum": ["holiday", "no-class"] }, "moduleId": { "type": "string" } } },
+      "FePatchStudentBody": { "type": "object", "required": ["status"], "properties": { "status": { "type": "integer", "minimum": 0, "maximum": 1 }, "moduleId": { "type": "string" } } },
+      "FeUpdateModulesBody": { "type": "object", "required": ["modules"], "properties": { "modules": { "type": "array", "items": { "$ref": "#/components/schemas/FeModule" } } } }
+    }
+  }
+}
